@@ -1,0 +1,327 @@
+/* Auto-mapped CSS variables for Sage tokens */
+:root {
+  /* Colors */
+  --sage-color-inkBlack: #1A1A1A;
+  --sage-color-agedParchment: #F5F1E9;
+  --sage-color-riceWhite: #FFFFFF;
+  --sage-color-jadeGreen: #6A8B82;
+  --sage-color-stoneGray: #8D8D8D;
+  --sage-color-cinnabarRed: #C94F3C;
+  --sage-color-imperialGold: #B68B4D;
+
+  /* Typography */
+  --sage-typography-heading: Cormorant Garamond, serif;
+  --sage-typography-body: Inter, Source Sans Pro, system-ui, sans-serif;
+
+  /* Spacing (px) */
+  --sage-space-1: 4px;
+  --sage-space-2: 8px;
+  --sage-space-3: 12px;
+  --sage-space-4: 16px;
+  --sage-space-5: 24px;
+  --sage-space-6: 32px;
+  --sage-space-7: 40px;
+  --sage-space-8: 48px;
+
+  /* Radius */
+  --sage-radius-sm: 4px;
+
+  /* Borders */
+  --sage-border-default: 1px solid var(--sage-color-stoneGray);
+  --sage-border-emphasis: 1px solid var(--sage-color-inkBlack);
+
+  /* Shadow */
+  --sage-shadow-soft: 0px 4px 12px rgba(26, 26, 26, 0.08);
+
+  /* Focus ring */
+  --sage-focus-ring: 0 0 0 2px var(--sage-color-imperialGold);
+
+  /* Semantic surfaces */
+  --sage-background-base: var(--sage-color-agedParchment);
+  --sage-surface-base: var(--sage-color-riceWhite);
+
+  /* Semantic text */
+  --sage-text-primary: var(--sage-color-inkBlack);
+  --sage-text-on-dark: var(--sage-color-riceWhite);
+
+  /* Semantic actions */
+  --sage-action-primary-bg: var(--sage-color-cinnabarRed);
+  --sage-action-primary-text: var(--sage-color-riceWhite);
+  --sage-action-secondary-bg: var(--sage-color-jadeGreen);
+  --sage-action-secondary-text: var(--sage-color-riceWhite);
+  --sage-action-ghost-bg: transparent;
+  --sage-action-ghost-text: var(--sage-color-inkBlack);
+  --sage-action-ghost-border: var(--sage-color-inkBlack);
+
+  /* Semantic components */
+  --sage-card-background: var(--sage-surface-base);
+  --sage-card-shadow: var(--sage-shadow-soft);
+  --sage-input-background: var(--sage-color-riceWhite);
+  --sage-input-text: var(--sage-color-inkBlack);
+  --sage-input-placeholder: var(--sage-color-stoneGray);
+}
+
+/* Primitive utilities bound to tokens per agent.md */
+.overlay-sage {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+.bg-sage-scrim {
+  background: rgba(0, 0, 0, 0.4);
+}
+
+.panel-sage {
+  background: var(--sage-surface-base);
+  padding: var(--sage-space-6);
+  border-radius: var(--sage-radius-sm);
+  box-shadow: var(--sage-shadow-soft);
+}
+
+.focus-sage-ring:focus {
+  outline: var(--sage-focus-ring);
+  outline-offset: 2px;
+}
+
+/* Logo utility sized by spacing token */
+.logo-sage {
+  width: var(--sage-space-6);
+  height: var(--sage-space-6);
+  object-fit: contain;
+}
+
+/* Theme token aliases (no @theme to satisfy IDE lint) */
+:root {
+  /* Colors */
+  --color-sage-ink: var(--sage-color-inkBlack);
+  --color-sage-parchment: var(--sage-color-agedParchment);
+  --color-sage-white: var(--sage-color-riceWhite);
+  --color-sage-jade: var(--sage-color-jadeGreen);
+  --color-sage-stone: var(--sage-color-stoneGray);
+  --color-sage-red: var(--sage-color-cinnabarRed);
+  --color-sage-gold: var(--sage-color-imperialGold);
+
+  /* Spacing */
+  --spacing-sage-1: var(--sage-space-1);
+  --spacing-sage-2: var(--sage-space-2);
+  --spacing-sage-3: var(--sage-space-3);
+  --spacing-sage-4: var(--sage-space-4);
+  --spacing-sage-5: var(--sage-space-5);
+  --spacing-sage-6: var(--sage-space-6);
+  --spacing-sage-7: var(--sage-space-7);
+  --spacing-sage-8: var(--sage-space-8);
+
+  /* Radius */
+  --radius-sage-sm: var(--sage-radius-sm);
+
+  /* Shadows */
+  --shadow-sage-soft: var(--sage-shadow-soft);
+
+  /* Fonts */
+  --font-sage-heading: var(--sage-typography-heading);
+  --font-sage-body: var(--sage-typography-body);
+
+  /* Semantic aliases */
+  --surface-sage-base: var(--sage-surface-base);
+  --background-sage-base: var(--sage-background-base);
+  --text-sage-primary: var(--sage-text-primary);
+}
+
+/* Global application of font tokens */
+body {
+  color: var(--sage-text-primary);
+  background: var(--sage-background-base);
+  font-family: var(--font-sage-body);
+}
+
+h1,
+h2,
+h3,
+blockquote {
+  font-family: var(--font-sage-heading);
+}
+
+/* Dark mode stubs (future) – intentionally removed empty ruleset to satisfy linters */
+
+/* UI Primitives (token-aligned) */
+.btn-sage {
+  border-radius: var(--sage-radius-sm);
+  border: 1px solid transparent;
+  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease,
+    opacity 120ms ease;
+}
+.btn-sage:focus-visible {
+  outline: var(--sage-focus-ring);
+  outline-offset: 2px;
+}
+.btn-sage:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btn-sage-primary {
+  background: var(--sage-action-primary-bg);
+  color: var(--sage-action-primary-text);
+  border-color: transparent;
+}
+.btn-sage-primary:hover:not(:disabled) {
+  /* fallback: slightly darker using custom prop from component if present */
+  background: var(--btn-hover-color, color-mix(in oklch, var(--sage-action-primary-bg) 94%, black));
+}
+
+.btn-sage-secondary {
+  background: var(--sage-action-secondary-bg);
+  color: var(--sage-action-secondary-text);
+  border-color: transparent;
+}
+.btn-sage-secondary:hover:not(:disabled) {
+  background: var(--btn-hover-color, color-mix(in oklch, var(--sage-action-secondary-bg) 94%, black));
+}
+
+.btn-sage-ghost {
+  background: var(--sage-action-ghost-bg);
+  color: var(--sage-action-ghost-text);
+  border-color: var(--sage-action-ghost-border);
+}
+.btn-sage-ghost:hover:not(:disabled) {
+  background: var(--btn-hover-color, color-mix(in oklch, var(--sage-background-base) 94%, white));
+}
+
+/* Card */
+.card-sage {
+  background: var(--sage-card-background);
+  color: var(--sage-text-primary);
+  border-radius: var(--sage-radius-sm);
+  box-shadow: var(--sage-card-shadow);
+  border: var(--sage-border-default);
+}
+.card-sage-header {
+  padding: var(--sage-space-5) var(--sage-space-6) var(--sage-space-2);
+}
+.card-sage-body {
+  padding: var(--sage-space-2) var(--sage-space-6) var(--sage-space-5);
+}
+.card-sage-footer {
+  padding: var(--sage-space-2) var(--sage-space-6) var(--sage-space-5);
+  border-top: var(--sage-border-default);
+  background: color-mix(in oklch, var(--sage-background-base) 96%, white);
+}
+
+/* Inputs */
+.input-sage {
+  width: 100%;
+  border: var(--sage-border-default);
+  border-radius: var(--sage-radius-sm);
+  background: var(--sage-input-background);
+  padding: var(--sage-space-2) var(--sage-space-3);
+  color: var(--sage-input-text);
+}
+.input-sage::placeholder {
+  color: var(--sage-input-placeholder);
+  opacity: 0.8;
+}
+.input-sage:focus-visible {
+  outline: var(--sage-focus-ring);
+  outline-offset: 2px;
+  border-color: var(--sage-color-inkBlack);
+}
+.input-sage:disabled {
+  background: color-mix(in oklch, var(--sage-input-background) 96%, black);
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+.input-sage[aria-invalid='true'] {
+  border-color: var(--sage-color-cinnabarRed);
+}
+.input-sage-error {
+  border-color: var(--sage-color-cinnabarRed);
+}
+.help-sage {
+  color: var(--sage-color-stoneGray);
+}
+.label-sage {
+  font-weight: var(--font-weight-bold);
+}
+
+/* Badge */
+.badge-sage {
+  display: inline-block;
+  border-radius: var(--sage-radius-sm);
+  border: 1px solid currentColor;
+  line-height: 1;
+}
+.badge-sage-filled {
+  background: var(--sage-color-inkBlack);
+  color: var(--sage-color-riceWhite);
+}
+.badge-sage-hollow {
+  background: transparent;
+  color: var(--sage-color-inkBlack);
+}
+
+/* Checkbox */
+.checkbox-sage {
+  width: 1.1rem;
+  height: 1.1rem;
+  border: var(--sage-border-emphasis);
+  border-radius: 3px;
+  display: inline-grid;
+  place-items: center;
+}
+.checkbox-sage:focus-visible {
+  outline: var(--sage-focus-ring);
+  outline-offset: 2px;
+}
+.checkbox-sage-indeterminate::after {
+  content: '';
+  width: 70%;
+  height: 2px;
+  background: var(--sage-color-inkBlack);
+}
+
+/* Modal */
+.modal-sage-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.4);
+}
+.modal-sage-panel {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+.modal-sage-content {
+  background: var(--sage-surface-base);
+  border-radius: var(--sage-radius-sm);
+  box-shadow: var(--sage-shadow-soft);
+  padding: var(--sage-space-6);
+}
+.modal-sage-content-sm { max-width: 24rem; width: calc(100vw - 2rem); }
+.modal-sage-content-md { max-width: 32rem; width: calc(100vw - 2rem); }
+.modal-sage-content-lg { max-width: 40rem; width: calc(100vw - 2rem); }
+
+/* Tabs */
+.tabs-sage-list {
+  display: flex;
+  gap: var(--sage-space-3);
+  border-bottom: var(--sage-border-default);
+}
+.tabs-sage-trigger[aria-selected='true'] {
+  border-bottom: 2px solid var(--sage-color-inkBlack);
+  font-weight: var(--font-weight-bold);
+}
+
+/* Utility class fallbacks for token-based Tailwind-like shorthands used in the app */
+.bg-sage-parchment { background-color: var(--sage-color-agedParchment); }
+.bg-sage-white { background-color: var(--sage-color-riceWhite); }
+.text-sage-ink { color: var(--sage-color-inkBlack); }
+.text-sage-white { color: var(--sage-color-riceWhite); }
+.border-sage-stone { border-color: var(--sage-color-stoneGray); }
+.border-sage-ink { border-color: var(--sage-color-inkBlack); }
+.shadow-sage-soft { box-shadow: var(--sage-shadow-soft); }
+.tabs-sage-panel {
+  padding: var(--sage-space-5) 0;
+}
