@@ -1,16 +1,17 @@
 import { ForecastInsights } from '../zod-schemas/forecast'
 import { sanitizeForecastInsights } from './safety'
+import { formatErrorForTelemetry } from './errorFormatting'
 import type { Telemetry } from './telemetry'
 import type { DerivedSnapshot } from '../zod-schemas/derived'
 
-export type ForecastType = 'weekly' | 'monthly' | 'yearly'
+export type ForecastType = 'daily' | 'weekly' | 'monthly' | 'yearly'
 
 export type LLM = (prompt: string) => Promise<unknown>
 
 export type GenerateForecastArgs = {
   derivedSnapshot: DerivedSnapshot
   type: ForecastType
-  period: string // e.g., 2025-W36 or 2025-09
+  period: string // e.g., 2025-09-23, 2025-W36, or 2025-09
   llm: LLM
   maxRetries?: number
   telemetry?: Telemetry
@@ -29,6 +30,30 @@ export async function generateForecast({
   let lastError: any
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     try {
+      const buildOpportunity = (summary: string, category: string | undefined): string => {
+        const safeSummary = (summary ?? '').trim()
+        const baseSentence = safeSummary.split(/(?<=[.!?])\s+/).find((part) => part.trim().length > 0)
+        const label = category ? category.replace(/([A-Z])/g, ' $1').toLowerCase() : 'week'
+        const core = baseSentence ? baseSentence.trim() : `Choose one step that honors your ${label}.`
+        const prefixed = `Translate this into action: ${core}`
+        return prefixed.length > 200 ? `${prefixed.slice(0, 197)}…` : prefixed
+      }
+
+      const buildRisk = (rawRisk: string | undefined, summary: string, category: string | undefined): string | null => {
+        const trimmedRisk = (rawRisk ?? '').trim()
+        const focus = category ? category.replace(/([A-Z])/g, ' $1').toLowerCase() : 'week'
+        const supporting = (summary ?? '')
+          .split(/(?<=[.!?])\s+/)
+          .find((part) => part.trim().length > 0) ?? ''
+        const enrichment = supporting.length > 0 ? supporting.trim() : `Recalibrate so this week's ${focus} theme stays sustainable.`
+        const combined = trimmedRisk.length > 0
+          ? `${trimmedRisk.replace(/[.!?]+$/, '')}. ${enrichment}`
+          : `Be aware of how this ${focus} focus could overextend you. ${enrichment}`
+        const normalized = combined.trim()
+        if (normalized.length === 0) return null
+        return normalized.length > 200 ? `${normalized.slice(0, 197)}…` : normalized
+      }
+
       const context = ((): string => {
         try {
           const snap: any = _derivedSnapshot as any
@@ -52,8 +77,10 @@ export async function generateForecast({
       const prompt = `Return a strict JSON object of the form {"categories":[...]}, and nothing else (no markdown).\n` +
         `Each element in categories must be an object with EXACT keys {"category","summary","opportunities","risks","dos","donts","events"}.\n` +
         `- "category" must be one of [health, wealth, career, relationships, personalGrowth].\n` +
-        `- "opportunities","risks","dos","donts" are arrays of short strings.\n` +
-        `- "events" is an array of 2–4 objects {"event":"...","chance":N} describing plausible, near-term happenings during this ${type} period (N is an integer 0–100 representing chance percent). Avoid deterministic claims.\n` +
+        `- Leave "opportunities" empty. Focus instead on making "events" predictive and concrete (e.g., "New mentoring offer at work", "Chance to deepen a romantic connection").\n` +
+        `- "risks" must return a single, fully elaborated sentence (2–3 clauses) that names the theme and explains why it matters this period. Keep it practical, grounded, and supportive.\n` +
+        `- "dos" and "donts" are arrays of short strings.\n` +
+        `- "events" is an array of 2–4 objects {"event":"...","chance":N} describing plausible, near-term happenings during this ${type} period. N is an integer 0–100 representing chance percent. Aim for meaningful momentum signals—work breakthroughs, relationship developments, personal growth inflection points—while avoiding deterministic claims.\n` +
         `- Keep language practical and motivational; avoid medical or financial advice.\n` +
         `Period=${period}.` +
         context +
@@ -145,11 +172,18 @@ export async function generateForecast({
           const rawName: string | undefined = c?.category ?? c?.name
           const key = typeof rawName === 'string' ? rawName.trim().toLowerCase() : ''
           const category = aliases[key]
+          const summary = String(c?.summary ?? c?.overview ?? '')
+          const rawOpportunities = normStringArray(c?.opportunities ?? c?.pros ?? c?.opps)
+          const opportunities = rawOpportunities.length > 0
+            ? rawOpportunities.slice(0, 5)
+            : [buildOpportunity(summary, category)]
+          const rawRisks = normStringArray(c?.risks ?? c?.cons ?? c?.hazards)
+          const elaboratedRisk = buildRisk(rawRisks[0], summary, category)
           return {
             category,
-            summary: String(c?.summary ?? c?.overview ?? ''),
-            opportunities: normStringArray(c?.opportunities ?? c?.pros ?? c?.opps),
-            risks: normStringArray(c?.risks ?? c?.cons ?? c?.hazards),
+            summary,
+            opportunities,
+            risks: elaboratedRisk ? [elaboratedRisk] : [],
             dos: normStringArray(c?.dos ?? c?.do ?? c?.actions),
             donts: normStringArray(c?.donts ?? c?.dont ?? c?.avoid),
             events: normEvents(c?.events ?? c?.probabilities ?? c?.likelihoods ?? c?.chances),
@@ -163,10 +197,11 @@ export async function generateForecast({
         // Fill missing with safe defaults to ensure exactly 5 categories
         for (const cat of REQUIRED) {
           if (!byCat.has(cat)) {
+            const placeholderSummary = `General guidance for ${cat} during ${period}.`
             byCat.set(cat, {
               category: cat,
-              summary: `General guidance for ${cat} during ${period}.`,
-              opportunities: ['Small, steady actions'],
+              summary: placeholderSummary,
+              opportunities: [buildOpportunity(placeholderSummary, cat)],
               risks: [],
               dos: ['Focus on balance'],
               donts: [],
@@ -182,9 +217,11 @@ export async function generateForecast({
       telemetry?.event('ai.forecast.success', { type, period, attempt })
       return sanitizeForecastInsights(parsed)
     } catch (err) {
-      lastError = err instanceof Error ? err.message : String(err)
-      telemetry?.event('ai.forecast.retry', { type, period, attempt, error: String(lastError).slice(0, 120) })
-      console.warn('[ai.generateForecast] validation failure', { attempt, error: lastError })
+      const message = err instanceof Error ? err.message : String(err)
+      lastError = message
+      const telemetryError = formatErrorForTelemetry(err)
+      telemetry?.event('ai.forecast.retry', { type, period, attempt, error: telemetryError })
+      console.warn('[ai.generateForecast] validation failure', { attempt, error: message })
       if (attempt === maxRetries) throw err
       await sleep(10 * Math.pow(2, attempt))
     }

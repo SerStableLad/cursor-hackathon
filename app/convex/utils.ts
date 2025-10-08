@@ -1,4 +1,6 @@
-export const ELEMENT_EMOJIS = ["🔥", "🌊", "🌬️", "🌍", "🪵"] as const;
+import { FENG_SHUI_ELEMENTS } from "../src/lib/fengshui/constants";
+
+export const ELEMENT_EMOJIS = FENG_SHUI_ELEMENTS;
 export type ElementEmoji = (typeof ELEMENT_EMOJIS)[number];
 
 export function isValidElementEmoji(e: string): e is ElementEmoji {
@@ -17,4 +19,3 @@ export function normalizeDate(input: string | Date): string {
 export function sortOrdersFor(ids: readonly string[]): number[] {
   return ids.map((_, i) => i);
 }
-

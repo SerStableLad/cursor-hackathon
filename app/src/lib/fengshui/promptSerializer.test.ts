@@ -8,13 +8,6 @@ describe('serializePromptInput', () => {
   it('serializes solo user profile without partner data', () => {
     const solo: RawInput = {
       plan: 'free',
-      user: {
-        name: 'Mei Lin',
-        birthdate: '1990-02-04',
-        birthTime: '',
-        gender: 'female',
-        timezone: 'Asia/Shanghai',
-      },
       rooms: [
         { area: 'bedroom', heading: 45 },
         { area: 'living', heading: 90 },
@@ -27,7 +20,6 @@ describe('serializePromptInput', () => {
     const parsed = FengShuiPromptInput.parse(solo)
     expect(serializePromptInput(parsed)).toMatchInlineSnapshot(`
 "plan: free
-user: Mei Lin | female | birthdate 1990-02-04 | timezone Asia/Shanghai
 rooms:
   - bedroom @ 45deg
   - living @ 90deg
@@ -38,14 +30,7 @@ challenges: none"
 
   it('serializes partner profile with ordered focus areas and challenges', () => {
     const partner: RawInput = {
-      plan: 'premium',
-      user: {
-        name: '  Mei  Lin  ',
-        birthdate: '1990-02-04',
-        birthTime: '06:45',
-        gender: 'female',
-        timezone: 'Asia/Shanghai',
-      },
+      plan: 'free',
       partner: {
         name: 'Li Wei',
         birthdate: '1991-09-12',
@@ -67,9 +52,8 @@ challenges: none"
     const serialized = serializePromptInput(parsed)
 
     expect(serialized).toMatchInlineSnapshot(`
-"plan: premium
-user: Mei Lin | female | birthdate 1990-02-04 | time 06:45 | timezone Asia/Shanghai
-partner: Li Wei | male | birthdate 1991-09-12 | time 08:30 | timezone Asia/Hong_Kong
+"plan: free
+partnerBirthdate: 1991-09-12
 rooms:
   - bedroom @ 12deg (label: Primary)
   - living @ 72deg

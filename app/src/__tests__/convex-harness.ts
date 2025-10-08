@@ -4,6 +4,8 @@ type TableName =
   | "users"
   | "baziSnapshots"
   | "forecasts"
+  | "fengshuiAreas"
+  | "fengshuiRecommendations"
   | "fengshuiRecos"
   | "dailyPlans"
   | "dailyTaskItems"
@@ -21,6 +23,8 @@ class InMemoryDB {
       "users",
       "baziSnapshots",
       "forecasts",
+      "fengshuiAreas",
+      "fengshuiRecommendations",
       "fengshuiRecos",
       "dailyPlans",
       "dailyTaskItems",
@@ -56,6 +60,12 @@ class InMemoryDB {
     const prev = m.get(id);
     if (!prev) throw new Error("not found");
     m.set(id, { ...prev, ...update });
+  }
+
+  async delete(id: string): Promise<void> {
+    const [table] = id.split(":") as [TableName, string];
+    const m = this.tables.get(table)!;
+    m.delete(id);
   }
 
   query(table: TableName) {
@@ -140,8 +150,29 @@ export function createCtx(subject: string) {
       return { subject } as any;
     },
   };
-  return { db, auth } as any;
+  const ctx: any = {
+    db,
+    auth,
+    scheduler: {
+      async runAfter() {
+        // no-op scheduler stub for action tests
+      },
+    },
+  };
+
+  ctx.runQuery = async (fn: any, args: Record<string, any>) => {
+    if (typeof fn === 'function') return await fn(ctx, args)
+    if (fn?.handler) return await fn.handler(ctx, args)
+    throw new Error('Unsupported query callable in harness')
+  }
+
+  ctx.runMutation = async (fn: any, args: Record<string, any>) => {
+    if (typeof fn === 'function') return await fn(ctx, args)
+    if (fn?.handler) return await fn.handler(ctx, args)
+    throw new Error('Unsupported mutation callable in harness')
+  }
+
+  return ctx;
 }
 
 export type TestCtx = ReturnType<typeof createCtx>;
-

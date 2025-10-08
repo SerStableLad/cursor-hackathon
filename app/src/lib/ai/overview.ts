@@ -1,6 +1,7 @@
 import type { DerivedSnapshot } from '../zod-schemas/derived'
 import { OverviewInsights } from '../zod-schemas/overview'
 import { sanitizeOverviewInsights } from './safety'
+import { formatErrorForTelemetry } from './errorFormatting'
 import type { Telemetry } from './telemetry'
 
 export type LLM = (prompt: string) => Promise<unknown>
@@ -133,9 +134,11 @@ export async function generateOverview({ derivedSnapshot: snap, llm, maxRetries 
       telemetry?.event('ai.overview.success', { attempt })
       return sanitizeOverviewInsights(parsed)
     } catch (err) {
-      lastError = err instanceof Error ? err.message : String(err)
-      telemetry?.event('ai.overview.retry', { attempt, error: String(lastError).slice(0, 120) })
-      console.warn('[ai.generateOverview] validation failure', { attempt, error: lastError })
+      const message = err instanceof Error ? err.message : String(err)
+      lastError = message
+      const telemetryError = formatErrorForTelemetry(err)
+      telemetry?.event('ai.overview.retry', { attempt, error: telemetryError })
+      console.warn('[ai.generateOverview] validation failure', { attempt, error: message })
       if (attempt === maxRetries) {
         // On final failure, return a minimal safe fallback
         const dominant = (snap.imbalanceSummary?.dominant || []).join(', ') || '—'

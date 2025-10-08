@@ -34,7 +34,6 @@ package-lock.json
 .env.example
 
 # PRD docs
-/Docs 
-/tasks
+
 
 

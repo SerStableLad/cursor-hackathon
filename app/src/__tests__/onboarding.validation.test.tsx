@@ -1,12 +1,12 @@
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import Onboarding from '../components/onboarding/Onboarding'
 import { DerivedSnapshotProvider } from '../contexts/DerivedSnapshotContext'
 
 // Mock Convex hooks used by Explainer to avoid needing a ConvexProvider in tests
 vi.mock('convex/react', () => ({
-  useQuery: () => ({ explainersDismissed: {} }),
+  useQuery: () => false,
   useMutation: () => vi.fn(),
 }))
 
@@ -21,6 +21,11 @@ describe('Onboarding validation and snapshot preview', () => {
     const surname = screen.getByPlaceholderText('如：王 / 欧阳') as HTMLInputElement
     const given = screen.getByPlaceholderText('如：安') as HTMLInputElement
     const birthDate = screen.getByLabelText('Birth Date') as HTMLInputElement
+    const progressStatus = screen.getByRole('status')
+    expect(progressStatus).toHaveTextContent(/Step 1 of 3/i)
+
+    const surnameHelp = screen.getByText('1–2 Chinese characters.')
+    expect(surname.getAttribute('aria-describedby')).toBe(surnameHelp.id)
 
     // Pattern attributes should enforce Chinese characters
     expect(surname).toHaveAttribute('pattern', /\[\\u4e00-\\u9fff]/.test(surname.getAttribute('pattern') || '') ? surname.getAttribute('pattern')! : '[\\u4e00-\\u9fff]{1,2}')
@@ -31,13 +36,15 @@ describe('Onboarding validation and snapshot preview', () => {
     await userEvent.type(given, '安')
     await userEvent.type(birthDate, '1990-01-02')
 
-    // Auto-compute should render snapshot preview and partial accuracy badge
+    // Auto-compute should surface an accuracy badge without showing the legacy preview panel
     const badge = await screen.findByText(/Accuracy:\s*partial/i)
     expect(badge).toBeInTheDocument()
-    expect(await screen.findByText('Snapshot Preview')).toBeInTheDocument()
-    // JSON preview contains pillars or dayMaster text
-    const pre = screen.getByText(/Fill fields|\{/, { selector: 'pre' })
-    expect(pre.textContent || '').toMatch(/dayMaster|pillars/)
+    expect(screen.queryByRole('button', { name: /preview snapshot/i })).toBeNull()
+    expect(screen.queryByText('Snapshot Preview', { selector: 'label' })).toBeNull()
+
+    await waitFor(() => {
+      expect(progressStatus).toHaveTextContent(/Step 3 of 3/i)
+    })
 
     // Privacy copy present
     expect(screen.getByText(/Privacy: Your name and birth details never leave this device/i)).toBeInTheDocument()

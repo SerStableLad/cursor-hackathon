@@ -1,4 +1,5 @@
 import React from 'react';
+import { useFormFieldIds } from '../../lib/a11y/formFieldIds';
 
 export interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
   error?: string;
@@ -40,10 +41,13 @@ export interface FormFieldProps extends React.HTMLAttributes<HTMLDivElement> {
 }
 
 export function FormField({ label, input, helpText, error, className = '', ...rest }: FormFieldProps) {
-  const inputId = (input.props.id as string) || input.props.name || `input-${Math.random().toString(36).slice(2)}`;
-  const errorId = `${inputId}-error`;
-  const helpId = `${inputId}-help`;
-  const describedBy = error ? errorId : helpText ? helpId : undefined;
+  const { inputId, errorId, helpId, describedBy } = useFormFieldIds({
+    id: input.props.id,
+    name: input.props.name,
+    hasHelp: !!helpText,
+    hasError: !!error,
+    describedBy: input.props['aria-describedby'],
+  });
 
   const clonedInput = React.cloneElement<InputProps>(input, {
     id: inputId,

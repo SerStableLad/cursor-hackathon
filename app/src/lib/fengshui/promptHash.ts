@@ -2,8 +2,7 @@ import type { FengShuiPromptInput } from '../zod-schemas/fengshui'
 
 type CanonicalPromptInput = {
   plan: FengShuiPromptInput['plan']
-  user: FengShuiPromptInput['user']
-  partner?: FengShuiPromptInput['partner']
+  partner?: { birthdate: string }
   rooms: Array<{
     area: FengShuiPromptInput['rooms'][number]['area']
     heading: number
@@ -41,14 +40,15 @@ function normalizeStrings(values: string[]): string[] {
 export function canonicalizePromptInput(input: FengShuiPromptInput): CanonicalPromptInput {
   const canonical: CanonicalPromptInput = {
     plan: input.plan,
-    user: { ...input.user },
     rooms: normalizeRooms(input.rooms),
     focusAreas: normalizeStrings(input.focusAreas),
     challenges: normalizeStrings(input.challenges),
   }
 
   if (input.partner) {
-    canonical.partner = { ...input.partner }
+    canonical.partner = {
+      birthdate: input.partner.birthdate,
+    }
   }
 
   if (input.notes) {

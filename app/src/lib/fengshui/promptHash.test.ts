@@ -5,14 +5,7 @@ import { hashPromptInputs } from './promptHash'
 type RawInput = Parameters<typeof FengShuiPromptInput.parse>[0]
 
 const baseInput: RawInput = {
-  plan: 'premium',
-  user: {
-    name: 'Mei Lin',
-    birthdate: '1990-02-04',
-    birthTime: '06:45',
-    gender: 'female',
-    timezone: 'Asia/Shanghai',
-  },
+  plan: 'free',
   partner: {
     name: 'Li Wei',
     birthdate: '1991-09-12',

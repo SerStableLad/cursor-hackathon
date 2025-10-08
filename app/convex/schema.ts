@@ -1,29 +1,25 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
+import {
+  FENG_SHUI_AREAS,
+  FENG_SHUI_DIRECTIONS,
+  FENG_SHUI_ELEMENTS,
+} from "../src/lib/fengshui/constants";
 
 // Centralized enums
 export const ForecastType = v.union(
+  v.literal("daily"),
   v.literal("yearly"),
   v.literal("monthly"),
   v.literal("weekly")
 );
 
-export const LocationType = v.union(
-  v.literal("bedroom"),
-  v.literal("entrance"),
-  v.literal("study"),
-  v.literal("living"),
-  v.literal("workstation")
-);
+export const FengShuiAreaId = v.union(...FENG_SHUI_AREAS.map((area) => v.literal(area)));
+
+export const CompassDirection = v.union(...FENG_SHUI_DIRECTIONS.map((direction) => v.literal(direction)));
 
 // Use emoji characters as a constrained enum for elements
-export const ElementEmoji = v.union(
-  v.literal("🔥"),
-  v.literal("🌊"),
-  v.literal("🌬️"),
-  v.literal("🌍"),
-  v.literal("🪵")
-);
+export const ElementEmoji = v.union(...FENG_SHUI_ELEMENTS.map((emoji) => v.literal(emoji)));
 
 export default defineSchema({
   // Users profile & preferences
@@ -46,6 +42,7 @@ export default defineSchema({
     elementScores: v.any(),
     imbalanceSummary: v.optional(v.string()),
     nameAnalysis: v.optional(v.any()),
+    snapshot: v.optional(v.any()),
     createdAt: v.optional(v.number()),
   }).index("by_user", ["userId"]),
 
@@ -59,15 +56,29 @@ export default defineSchema({
     .index("by_user_type", ["userId", "type"])
     .index("by_user", ["userId"]),
 
-  fengshuiRecos: defineTable({
+  fengshuiAreas: defineTable({
     userId: v.id("users"),
-    locationType: LocationType,
+    area: FengShuiAreaId,
+    direction: CompassDirection,
+    label: v.optional(v.string()),
     areasKey: v.optional(v.string()),
-    recos: v.any(),
-    createdAt: v.optional(v.number()),
+    updatedAt: v.optional(v.number()),
   })
-    .index("by_user_location", ["userId", "locationType"]) 
-    .index("by_user_areasKey", ["userId", "areasKey"]) 
+    .index("by_user_area", ["userId", "area"]) 
+    .index("by_user", ["userId"]),
+
+  fengshuiRecommendations: defineTable({
+    userId: v.id("users"),
+    areaId: v.id("fengshuiAreas"),
+    action: v.string(),
+    explainer: v.string(),
+    element: v.optional(ElementEmoji),
+    priority: v.number(),
+    createdAt: v.optional(v.number()),
+    areasKey: v.optional(v.string()),
+  })
+    .index("by_area_priority", ["areaId", "priority"]) 
+    .index("by_area", ["areaId"]) 
     .index("by_user", ["userId"]),
 
   overviews: defineTable({

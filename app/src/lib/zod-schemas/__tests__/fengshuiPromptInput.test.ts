@@ -14,14 +14,7 @@ type Input = Record<string, unknown>
 
 function makeValidInput(overrides: Input = {}): Input {
   return {
-    plan: 'premium',
-    user: {
-      name: 'Mei Lin',
-      birthdate: '1990-02-04',
-      birthTime: '06:45',
-      gender: 'female',
-      timezone: 'Asia/Shanghai',
-    },
+    plan: 'free',
     partner: {
       name: 'Li Wei',
       birthdate: '1991-09-12',
@@ -41,11 +34,10 @@ function makeValidInput(overrides: Input = {}): Input {
 }
 
 describe('FengShuiPromptInput schema', () => {
-  it('requires user basics and at least one compass reading', () => {
+  it('requires at least one compass reading and non-empty focus areas', () => {
     const schema = requireSchema()
     const result = schema.safeParse(
       makeValidInput({
-        user: { ...makeValidInput().user, name: ' ' },
         rooms: [],
         focusAreas: [],
       }),
@@ -53,29 +45,8 @@ describe('FengShuiPromptInput schema', () => {
     expect(result.success).toBe(false)
     if (!result.success) {
       const issues = result.error.issues.map((issue) => issue.path.join('.'))
-      expect(issues).toContain('user.name')
       expect(issues).toContain('rooms')
       expect(issues).toContain('focusAreas')
-    }
-  })
-
-  it('enforces premium gating for partner details', () => {
-    const schema = requireSchema()
-    const freePlan = schema.safeParse(
-      makeValidInput({ plan: 'free', partner: undefined })
-    )
-    expect(freePlan.success).toBe(true)
-    if (freePlan.success) {
-      expect(freePlan.data.partner).toBeUndefined()
-    }
-
-    const rejected = schema.safeParse(
-      makeValidInput({ plan: 'free' })
-    )
-    expect(rejected.success).toBe(false)
-    if (!rejected.success) {
-      const messages = rejected.error.issues.map((issue) => issue.message)
-      expect(messages.join('\n')).toMatch(/premium/i)
     }
   })
 
@@ -83,14 +54,6 @@ describe('FengShuiPromptInput schema', () => {
     const schema = requireSchema()
     const parsed = schema.parse(
       makeValidInput({
-        plan: 'premium',
-        user: {
-          name: '  Mei  Lin  ',
-          birthdate: '1990-02-04',
-          birthTime: ' 06:45 ',
-          gender: 'female',
-          timezone: ' Asia/Shanghai ',
-        },
         partner: {
           name: '  Li  Wei ',
           birthdate: '1991-09-12',
@@ -109,10 +72,6 @@ describe('FengShuiPromptInput schema', () => {
         notes: '  Needs more grounding  ',
       }),
     )
-
-    expect(parsed.user.name).toBe('Mei Lin')
-    expect(parsed.user.birthTime).toBe('06:45')
-    expect(parsed.user.timezone).toBe('Asia/Shanghai')
 
     expect(parsed.partner?.name).toBe('Li Wei')
     expect(parsed.partner?.timezone).toBe('Asia/Hong_Kong')

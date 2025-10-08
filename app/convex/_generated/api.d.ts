@@ -26,6 +26,7 @@ import type * as internalOverviews from "../internalOverviews.js";
 import type * as internalUsers from "../internalUsers.js";
 import type * as llm from "../llm.js";
 import type * as logs from "../logs.js";
+import type * as migrations_fengshui from "../migrations/fengshui.js";
 import type * as purge from "../purge.js";
 import type * as user from "../user.js";
 import type * as utils from "../utils.js";
@@ -52,6 +53,7 @@ declare const fullApi: ApiFromModules<{
   internalUsers: typeof internalUsers;
   llm: typeof llm;
   logs: typeof logs;
+  "migrations/fengshui": typeof migrations_fengshui;
   purge: typeof purge;
   user: typeof user;
   utils: typeof utils;

@@ -15,6 +15,10 @@ function hash(input: string): string {
 function isCurrent(type: ForecastType, period: string, createdAt: number | undefined): boolean {
   if (!createdAt) return false
   const d = new Date(createdAt)
+  if (type === 'daily') {
+    const tag = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`
+    return tag === period
+  }
   if (type === 'monthly') {
     const tag = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`
     return tag === period
@@ -32,7 +36,7 @@ function isCurrent(type: ForecastType, period: string, createdAt: number | undef
 
 export const generate = action({
   args: {
-    type: v.union(v.literal('weekly'), v.literal('monthly'), v.literal('yearly')),
+    type: v.union(v.literal('daily'), v.literal('weekly'), v.literal('monthly'), v.literal('yearly')),
     period: v.string(),
     derivedSnapshot: v.any(),
     forceFresh: v.optional(v.boolean()),
@@ -100,7 +104,7 @@ export const generate = action({
 
 export const getCurrent = query({
   args: {
-    type: v.union(v.literal('weekly'), v.literal('monthly')),
+    type: v.union(v.literal('daily'), v.literal('weekly'), v.literal('monthly')),
     period: v.string(),
   },
   handler: async (ctx, args) => {

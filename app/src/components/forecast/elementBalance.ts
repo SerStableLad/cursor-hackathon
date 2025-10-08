@@ -18,6 +18,14 @@ export const ELEMENT_EMOJI_MAP: Record<Element, string> = {
   water: '🌊',
 }
 
+export const ELEMENT_DESCRIPTIONS: Record<Element, string> = {
+  wood: 'Growth, creativity, and forward planning',
+  fire: 'Passion, visibility, and courage to be seen',
+  earth: 'Grounding, trust, and caretaking instincts',
+  metal: 'Structure, discipline, and clear boundaries',
+  water: 'Intuition, reflection, and adaptable flow',
+}
+
 export const NAME_GRID_BOOST_SCALE = 20
 
 export type Scores = Partial<Record<Element, number | undefined>>

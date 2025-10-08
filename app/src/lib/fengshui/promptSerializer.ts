@@ -1,15 +1,6 @@
 import type { FengShuiPromptInput } from '../zod-schemas/fengshui'
 import { canonicalizePromptInput } from './promptHash'
 
-function formatPerson(person: FengShuiPromptInput['user']): string {
-  const segments = [person.name, person.gender, `birthdate ${person.birthdate}`]
-  if (person.birthTime) {
-    segments.push(`time ${person.birthTime}`)
-  }
-  segments.push(`timezone ${person.timezone}`)
-  return segments.join(' | ')
-}
-
 function formatRooms(rooms: ReturnType<typeof canonicalizePromptInput>['rooms']): string {
   const lines = rooms.map((room) => {
     const base = `${room.area} @ ${room.heading}deg`
@@ -27,10 +18,8 @@ export function serializePromptInput(input: FengShuiPromptInput): string {
   const lines: string[] = []
 
   lines.push(`plan: ${canonical.plan}`)
-  lines.push(`user: ${formatPerson(canonical.user)}`)
-
   if (canonical.partner) {
-    lines.push(`partner: ${formatPerson(canonical.partner)}`)
+    lines.push(`partnerBirthdate: ${canonical.partner.birthdate}`)
   }
 
   if (canonical.rooms.length > 0) {

@@ -13,14 +13,9 @@ test('Landing CTA navigates to onboarding and forecast overview renders cards', 
   // Snapshot auto-computes; navigate to forecast
   await page.getByRole('link', { name: 'Forecast' }).click()
 
-  // Weekly tab selected by default; overview cards exist (5 categories)
+  // Overview cards exist (5 categories)
   const overview = page.getByTestId('forecast-overview')
   await expect(overview).toBeVisible()
   const cards = overview.locator('.card-sage')
   await expect(cards).toHaveCount(5)
-
-  // Switch to monthly
-  await page.getByRole('tab', { name: 'Monthly' }).click()
-  await expect(page.getByRole('tab', { selected: true })).toHaveText('Monthly')
 })
-

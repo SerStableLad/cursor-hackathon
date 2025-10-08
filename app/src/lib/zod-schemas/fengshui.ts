@@ -1,7 +1,10 @@
 import { z } from 'zod'
+import { FENG_SHUI_AREAS, FENG_SHUI_ELEMENTS } from '../fengshui/constants'
 
 // Allowed rooms/locations per Convex schema and PRD §6
-export const Room = z.enum(['bedroom', 'entrance', 'study', 'living', 'workstation'])
+export const Room = z.enum(FENG_SHUI_AREAS)
+
+const ElementEmoji = z.enum(FENG_SHUI_ELEMENTS)
 
 export const Recommendation = z
   .object({
@@ -9,6 +12,7 @@ export const Recommendation = z
     action: z.string().min(1).max(220), // concrete step
     rationale: z.string().min(1).max(300), // reasoning for the step
     priority: z.number().int().min(1).max(10), // lower number = higher priority
+    element: ElementEmoji.optional(),
   })
   .strict()
 
@@ -16,11 +20,12 @@ export const FengShuiInsights = z
   .object({
     recos: z
       .array(Recommendation)
-      .min(6)
-      .max(10)
+      .min(4)
+      .max(12)
       .superRefine((arr, ctx) => {
         // ensure priorities are positive and unique (soft requirement for ranking)
         const seen = new Set<number>()
+        const perArea = new Map<string, number>()
         for (const r of arr) {
           if (seen.has(r.priority)) {
             ctx.addIssue({
@@ -31,6 +36,16 @@ export const FengShuiInsights = z
             break
           }
           seen.add(r.priority)
+          perArea.set(r.area, (perArea.get(r.area) ?? 0) + 1)
+        }
+        for (const [area, count] of perArea.entries()) {
+          if (count > 3) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              message: `area "${area}" has ${count} recommendations (maximum is 3)`,
+              path: ['recos'],
+            })
+          }
         }
       }),
   })
@@ -153,7 +168,6 @@ const notes = z.preprocess(
 export const FengShuiPromptInput = z
   .object({
     plan: z.enum(PLAN),
-    user: person,
     partner: person.optional(),
     rooms: z
       .array(roomInput)
@@ -173,14 +187,5 @@ export const FengShuiPromptInput = z
     notes,
   })
   .strict()
-  .superRefine((data, ctx) => {
-    if (data.plan === 'free' && data.partner) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: 'Partner insights require a premium plan',
-        path: ['partner'],
-      })
-    }
-  })
 
 export type FengShuiPromptInput = z.infer<typeof FengShuiPromptInput>

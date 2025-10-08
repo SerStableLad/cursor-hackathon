@@ -1,3 +1,25 @@
+export class GeminiError extends Error {
+  status?: number
+  details?: unknown
+
+  constructor(message: string, options: { status?: number; details?: unknown } = {}) {
+    super(message)
+    this.name = 'GeminiError'
+    this.status = options.status
+    this.details = options.details
+  }
+}
+
+export class GeminiOverloadedError extends GeminiError {
+  constructor(message = 'Gemini is currently overloaded. Please try again shortly.', options: {
+    status?: number
+    details?: unknown
+  } = {}) {
+    super(message, options)
+    this.name = 'GeminiOverloadedError'
+  }
+}
+
 export async function callGeminiJSON(prompt: string): Promise<unknown> {
   const key = process.env.GEMINI_API_KEY
   const model = process.env.GEMINI_MODEL || 'gemini-2.0-flash'
@@ -16,7 +38,26 @@ export async function callGeminiJSON(prompt: string): Promise<unknown> {
   } as RequestInit)
   if (!res.ok) {
     const text = await res.text().catch(() => '')
-    throw new Error(`Gemini error ${res.status}: ${text.slice(0, 300)}`)
+    let payload: any
+    try {
+      payload = text ? JSON.parse(text) : undefined
+    } catch {
+      payload = undefined
+    }
+    const errorData = payload?.error
+    const errorMessage = typeof errorData?.message === 'string' ? errorData.message : text.slice(0, 300)
+    const errorStatus = typeof errorData?.status === 'string' ? errorData.status : undefined
+
+    if (res.status === 503 || errorStatus === 'UNAVAILABLE') {
+      throw new GeminiOverloadedError(undefined, { status: res.status, details: errorData ?? text })
+    }
+
+    throw new GeminiError(
+      errorMessage
+        ? `Gemini request failed (status ${res.status}): ${errorMessage}`
+        : `Gemini request failed with status ${res.status}.`,
+      { status: res.status, details: errorData ?? text },
+    )
   }
   const data: any = await res.json()
   const part = data?.candidates?.[0]?.content?.parts?.find((p: any) => typeof p?.text === 'string')
@@ -60,4 +101,3 @@ export function logLLMOutput(scope: string, out: unknown) {
 export function logLLMError(scope: string, e: unknown) {
   console.warn(`=== LLM ${scope} Error ===\n${String(e)}\n=== End ${scope} Error ===`)
 }
-

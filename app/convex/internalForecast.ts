@@ -12,7 +12,10 @@ export const _getUserByClerkId = internalQuery({
 })
 
 export const _listForecastsByUserType = internalQuery({
-  args: { userId: v.id('users'), type: v.union(v.literal('weekly'), v.literal('monthly'), v.literal('yearly')) },
+  args: {
+    userId: v.id('users'),
+    type: v.union(v.literal('daily'), v.literal('weekly'), v.literal('monthly'), v.literal('yearly')),
+  },
   handler: async (ctx, { userId, type }) => {
     return await ctx.db
       .query('forecasts')
@@ -34,7 +37,7 @@ export const _listForecastsByUser = internalQuery({
 export const _insertForecast = internalMutation({
   args: {
     userId: v.id('users'),
-    type: v.union(v.literal('weekly'), v.literal('monthly'), v.literal('yearly')),
+    type: v.union(v.literal('daily'), v.literal('weekly'), v.literal('monthly'), v.literal('yearly')),
     insights: v.any(),
     periodHash: v.optional(v.string()),
   },

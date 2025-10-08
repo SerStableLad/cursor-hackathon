@@ -7,6 +7,7 @@ import Explainer from '../patterns/Explainer'
 import { useDerivedSnapshot } from '../../contexts/DerivedSnapshotContext'
 import { useMutation, useQuery } from 'convex/react'
 import { api } from '../../../convex/_generated/api'
+import ProgressSteps from './ProgressSteps'
 
 export default function Onboarding() {
   const { setSnapshot } = useDerivedSnapshot()
@@ -16,13 +17,22 @@ export default function Onboarding() {
   const [birthDate, setBirthDate] = useState('') // YYYY-MM-DD
   const [birthTime, setBirthTime] = useState('') // HH:mm
   const [error, setError] = useState<string | null>(null)
-  const [snapshotJSON, setSnapshotJSON] = useState<string>('')
   const [accuracy, setAccuracy] = useState<'full' | 'partial' | null>(null)
   const [snapshotObj, setSnapshotObj] = useState<any>(null)
   const saveDerived = useMutation(api.bazi.saveDerived)
   const hasSnapshot = useQuery(api.bazi.hasSnapshot, noAuth ? 'skip' : {}) as boolean | undefined
 
   const canCompute = surname && givenName && /^\d{4}-\d{2}-\d{2}$/.test(birthDate)
+
+  const nameValid = /^[\u4e00-\u9fff]{1,2}$/.test(surname)
+  const givenValid = /^[\u4e00-\u9fff]+$/.test(givenName)
+  const birthValid = /^\d{4}-\d{2}-\d{2}$/.test(birthDate)
+  const nameStepComplete = nameValid && givenValid
+  const birthStepComplete = nameStepComplete && birthValid
+  const snapshotStepComplete = birthStepComplete && !!accuracy
+  const completedCount = snapshotStepComplete ? 3 : birthStepComplete ? 2 : nameStepComplete ? 1 : 0
+  const activeIndex = snapshotStepComplete ? 2 : birthStepComplete ? 1 : 0
+  const accuracyLabel = birthStepComplete ? accuracy : null
 
   const handleCompute = () => {
     setError(null)
@@ -37,25 +47,9 @@ export default function Onboarding() {
       })
       setSnapshot(snap as any)
       setSnapshotObj(snap as any)
-      setSnapshotJSON(JSON.stringify(
-        {
-          accuracy: snap.accuracy,
-          dayMaster: snap.dayMaster,
-          pillars: {
-            year: `${snap.pillars.year.stem}-${snap.pillars.year.branch}`,
-            month: `${snap.pillars.month.stem}-${snap.pillars.month.branch}`,
-            day: `${snap.pillars.day.stem}-${snap.pillars.day.branch}`,
-            hour: snap.pillars.hour ? `${snap.pillars.hour.stem}-${snap.pillars.hour.branch}` : undefined,
-          },
-          elementScores: snap.elementScores,
-        },
-        null,
-        2,
-      ))
       setAccuracy(snap.accuracy)
     } catch (e: any) {
       setError(e?.message || 'Failed to compute snapshot')
-      setSnapshotJSON('')
       setAccuracy(null)
       setSnapshot(null)
       setSnapshotObj(null)
@@ -96,6 +90,15 @@ export default function Onboarding() {
     <div className="max-w-2xl mx-auto w-full">
       <Card>
         <Card.Body>
+          <ProgressSteps
+            steps={[
+              { id: 'names', label: 'Names' },
+              { id: 'birth', label: 'Birth Details' },
+              { id: 'preview', label: 'Snapshot Preview' },
+            ]}
+            activeIndex={activeIndex}
+            completedCount={completedCount}
+          />
           <div className="mb-4">
             <Explainer storageKey="explainer:onboarding:v1" title="Sage’s Words" revisitLabel="Sage’s Words">
               To read the patterns of your destiny, I will need your name, your birth day, and, if you know it, the hour of your arrival. These are but keys to the chart of life. Rest easy — your secrets remain safe, for wisdom has no need to keep what is private.
@@ -145,26 +148,20 @@ export default function Onboarding() {
               />
             </div>
             {/* Timezone input removed; engine uses UTC consistently */}
-            <div className="flex gap-3 items-center">
-              <Button onClick={handleCompute} disabled={!canCompute}>Preview Snapshot</Button>
-              {accuracy && (
-                <span className="badge-sage badge-sage-hollow px-2 py-1">Accuracy: {accuracy}</span>
-              )}
-            </div>
+            {accuracyLabel ? (
+              <span className="badge-sage badge-sage-hollow px-2 py-1 w-fit">Accuracy: {accuracyLabel}</span>
+            ) : null}
             {error ? (
               <div role="alert" className="text-sm" style={{ color: 'var(--color-sage-red)' }}>{error}</div>
             ) : null}
-            <div>
-              <label className="label-sage">Snapshot Preview</label>
-              <pre className="input-sage mt-2" style={{ whiteSpace: 'pre-wrap' }}>{snapshotJSON || 'Fill fields to preview derived snapshot...'}</pre>
-            </div>
+            {/* Snapshot preview hidden per UX request */}
             <div className="flex gap-3 items-center">
               <GoForecastButton
-                enabled={!!accuracy}
+                enabled={!!accuracyLabel}
                 onProceed={async () => {
                   const noAuth = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('noauth') === '1'
                   if (noAuth) return
-                  if (snapshotObj) {
+                  if (accuracyLabel && snapshotObj) {
                     try { await saveDerived({ snapshot: snapshotObj } as any) } catch (e) { console.warn('saveDerived failed', e) }
                   }
                 }}
