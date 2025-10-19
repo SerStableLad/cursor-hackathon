@@ -2,23 +2,27 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { SignedIn, SignedOut, SignInButton, SignUpButton, UserButton } from "@clerk/clerk-react";
-import Button from './components/ui/button';
-import Card from './components/ui/card';
-import Select from './components/ui/select';
-import Modal from './components/ui/modal';
-import Tabs from './components/ui/tabs';
-import Onboarding from './components/onboarding/Onboarding';
-import Landing from './pages/Landing';
-import ForecastPage from './pages/Forecast';
-import FengShuiPage from './pages/FengShui';
-import DashboardPage from './pages/Dashboard';
-import SettingsPage from './pages/Settings';
-import { DerivedSnapshotProvider } from './contexts/DerivedSnapshotContext';
+import Button from '@/components/ui/button';
+import Card from '@/components/ui/card';
+import Select from '@/components/ui/select';
+import Modal from '@/components/ui/modal';
+import Tabs from '@/components/ui/tabs';
+import Onboarding from '@/components/onboarding/Onboarding';
+import Landing from '@/pages/Landing';
+import CharacterPage from '@/pages/Character';
+import ForecastPage from '@/pages/Forecast';
+import FengShuiPage from '@/pages/FengShui';
+import DashboardPage from '@/pages/Dashboard';
+import SettingsPage from '@/pages/Settings';
+import RelationshipsPage from '@/pages/Relationships';
+import { DerivedSnapshotProvider } from '@/contexts/DerivedSnapshotContext';
+import { useNoAuth } from '@/lib/noauth';
+import { updateHistoryPath } from '@/lib/navigation';
 
 export default function App() {
   // Minimal test harness route for Playwright: visit /?e2e=1
   const isE2E = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('e2e') === '1';
-  const noAuth = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('noauth') === '1';
+  const noAuth = useNoAuth();
 
   // Simple SPA router using history API
   const [path, setPath] = useState<string>(typeof window !== 'undefined' ? window.location.pathname : '/')
@@ -28,12 +32,19 @@ export default function App() {
     return () => window.removeEventListener('popstate', onPop)
   }, [])
   const navigate = (to: string) => {
-    if (to === path) return
-    window.history.pushState({}, '', to)
-    setPath(to)
-  }
+    if (to === path) return;
+    const succeeded = updateHistoryPath(to, { state: {} });
+    if (succeeded) {
+      setPath(window.location.pathname);
+    } else {
+      setPath(to);
+    }
+  };
 
-  const authedRoutes = useMemo(() => new Set(["/onboarding", "/forecast", "/fengshui", "/dashboard", "/settings"]), [])
+  const authedRoutes = useMemo(
+    () => new Set(["/onboarding", "/character", "/forecast", "/fengshui", "/dashboard", "/relationships", "/settings"]),
+    [],
+  )
   const needsAuth = authedRoutes.has(path)
 
   if (isE2E) return <E2EDemo />;
@@ -48,9 +59,10 @@ export default function App() {
           </a>
           <nav className="flex items-center gap-3 text-sm">
             <a href="/onboarding" onClick={(e) => { e.preventDefault(); navigate('/onboarding'); }} className="hover:underline">Onboarding</a>
-            <a href="/forecast" onClick={(e) => { e.preventDefault(); navigate('/forecast'); }} className="hover:underline">Forecast</a>
+            <a href="/character" onClick={(e) => { e.preventDefault(); navigate('/character'); }} className="hover:underline">Character</a>
+            <a href="/forecast" onClick={(e) => { e.preventDefault(); navigate('/forecast'); }} className="hover:underline">Daily Flow</a>
+            <a href="/relationships" onClick={(e) => { e.preventDefault(); navigate('/relationships'); }} className="hover:underline">Relationships</a>
             <a href="/fengshui" onClick={(e) => { e.preventDefault(); navigate('/fengshui'); }} className="hover:underline">Feng Shui</a>
-            <a href="/dashboard" onClick={(e) => { e.preventDefault(); navigate('/dashboard'); }} className="hover:underline">Dashboard</a>
             <a href="/settings" onClick={(e) => { e.preventDefault(); navigate('/settings'); }} className="hover:underline">Settings</a>
           </nav>
         </div>
@@ -155,9 +167,11 @@ function E2EDemo() {
 
 function Routed({ path, navigate }: { path: string; navigate: (to: string) => void }) {
   if (path === '/onboarding') return <Onboarding />
+  if (path === '/character') return <CharacterPage navigate={navigate} />
   if (path === '/forecast') return <ForecastPage navigate={navigate} />
   if (path === '/fengshui') return <FengShuiPage />
   if (path === '/dashboard') return <DashboardPage />
+  if (path === '/relationships') return <RelationshipsPage />
   if (path === '/settings') return <SettingsPage />
   return (
     <div className="max-w-3xl mx-auto p-6">

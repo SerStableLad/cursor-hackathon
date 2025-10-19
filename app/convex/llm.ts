@@ -20,12 +20,34 @@ export class GeminiOverloadedError extends GeminiError {
   }
 }
 
-export async function callGeminiJSON(prompt: string): Promise<unknown> {
-  const key = process.env.GEMINI_API_KEY
-  const model = process.env.GEMINI_MODEL || 'gemini-2.0-flash'
+const DEFAULT_GEMINI_MODEL = 'gemini-2.0-flash'
+
+export function getGeminiApiKey(): string {
+  const raw = process.env.GEMINI_API_KEY ?? process.env.VITE_GEMINI_API_KEY ?? ''
+  const key = typeof raw === 'string' ? raw.trim() : ''
   if (!key) {
-    throw new Error('Missing GEMINI_API_KEY (set via `npx convex env set GEMINI_API_KEY "..."`)')
+    throw new Error(
+      'Missing GEMINI_API_KEY. Add it to app/.env.local or set it in your Convex deployment.',
+    )
   }
+  return key
+}
+
+export function getGeminiModel(): string {
+  const raw = process.env.GEMINI_MODEL ?? process.env.VITE_GEMINI_MODEL ?? ''
+  const model = typeof raw === 'string' ? raw.trim() : ''
+  return model || DEFAULT_GEMINI_MODEL
+}
+
+export function getGeminiConfig(): { key: string; model: string } {
+  return {
+    key: getGeminiApiKey(),
+    model: getGeminiModel(),
+  }
+}
+
+export async function callGeminiJSON(prompt: string): Promise<unknown> {
+  const { key, model } = getGeminiConfig()
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`
   const body = {
     contents: [{ role: 'user', parts: [{ text: prompt }]}],

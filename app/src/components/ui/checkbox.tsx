@@ -1,4 +1,5 @@
 import React from 'react';
+import { cx } from '@/lib/cx';
 
 export interface CheckboxProps extends React.InputHTMLAttributes<HTMLInputElement> {
   label?: string;
@@ -19,7 +20,7 @@ export const Checkbox = React.forwardRef<HTMLInputElement, CheckboxProps>(
         type="checkbox"
         id={inputId}
         ref={inputRef}
-        className={`checkbox-sage ${indeterminate ? 'checkbox-sage-indeterminate' : ''} ${className}`.trim()}
+        className={cx('checkbox-sage', { 'checkbox-sage-indeterminate': indeterminate }, className)}
         {...props}
       />
     );
@@ -36,4 +37,3 @@ export const Checkbox = React.forwardRef<HTMLInputElement, CheckboxProps>(
 Checkbox.displayName = 'Checkbox';
 
 export default Checkbox;
-

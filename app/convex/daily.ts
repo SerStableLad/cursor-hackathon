@@ -1,204 +1,306 @@
-import { v } from "convex/values";
-import { mutation, query } from "./_generated/server";
-import { requireUserId } from "./authHelpers";
-import { normalizeDate, ELEMENT_EMOJIS } from "./utils";
+import { v } from 'convex/values'
+import { mutation, query } from './_generated/server'
+import { requireUserId } from './authHelpers'
+import { hash, normalizeDate } from './utils'
+import { ForecastInsights, type CategoryInsight } from '../src/lib/zod-schemas/forecast'
+import type { DerivedSnapshot } from '../src/lib/zod-schemas/derived'
 
-export async function getOrCreatePlanImpl(ctx: any, args: { taskDate?: string; mantraOfTheDay?: string }) {
-  const clerkId = await requireUserId(ctx);
+type SeedDailyTasksArgs = {
+  taskDate: string
+  weekStart: string
+  weeklyInsights: unknown
+  derivedSnapshot?: DerivedSnapshot | null
+  snapshotHash?: string | null
+  force?: boolean
+}
 
-  // Look up or create a user doc by Clerk id
-  const user = await ctx.db
-    .query("users")
-    .withIndex("by_clerkId", (q: any) => q.eq("clerkId", clerkId))
-    .unique();
-  const taskDate = normalizeDate(args.taskDate ?? new Date());
-  if (!user) {
-    const userId = await ctx.db.insert("users", { clerkId });
-    const existing = await ctx.db
-      .query("dailyPlans")
-      .withIndex("by_user_date", (q: any) => q.eq("userId", userId).eq("taskDate", taskDate))
-      .unique();
-    if (existing) return existing._id;
-    return await ctx.db.insert("dailyPlans", {
-      userId,
-      taskDate,
-      mantraOfTheDay: args.mantraOfTheDay,
-      createdAt: Date.now(),
-    });
+type DailyTaskDoc = {
+  _id: string
+  userId: string
+  taskDate: string
+  weekStart: string
+  weekEnd: string
+  weekHash: string
+  taskText: string
+  source: string
+  provenance: { bazi: string[]; ziwei: string[] }
+  snapshotHash?: string | null
+  done: boolean
+  sortOrder: number
+  createdAt: number
+  updatedAt: number
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000
+
+function computeWeekRange(weekStart: string) {
+  const parsed = new Date(`${weekStart}T00:00:00.000Z`)
+  if (Number.isNaN(parsed.getTime())) {
+    throw new Error(`Invalid weekStart: ${weekStart}`)
+  }
+  const normalizedStart = normalizeDate(parsed)
+  const end = new Date(parsed.getTime() + 6 * DAY_MS)
+  const normalizedEnd = normalizeDate(end)
+  return { weekStart: normalizedStart, weekEnd: normalizedEnd }
+}
+
+async function ensureUser(ctx: any, clerkId: string) {
+  const existing = await ctx.db
+    .query('users')
+    .withIndex('by_clerkId', (q: any) => q.eq('clerkId', clerkId))
+    .unique()
+
+  if (existing) return existing
+
+  const id = await ctx.db.insert('users', { clerkId })
+  const user = await ctx.db.get(id)
+  if (!user) throw new Error('Failed to create user')
+  return user
+}
+
+function humanizeCategory(category: string): string {
+  const spaced = String(category)
+    .replace(/([A-Z])/g, ' $1')
+    .replace(/_/g, ' ')
+    .trim()
+  if (spaced.length === 0) return 'Focus'
+  return spaced.replace(/^[a-z]/, (ch) => ch.toUpperCase())
+}
+
+function buildBaziProvenance(snapshot: DerivedSnapshot | null | undefined): string[] {
+  if (!snapshot || typeof snapshot !== 'object') return []
+  const lines = new Set<string>()
+  const { dayMaster, imbalanceSummary, nameAnalysis } = snapshot as Record<string, any>
+
+  if (typeof dayMaster === 'string' && dayMaster.trim().length > 0) {
+    lines.add(`Day Master ${dayMaster.trim()}`)
   }
 
-  const existing = await ctx.db
-    .query("dailyPlans")
-    .withIndex("by_user_date", (q: any) => q.eq("userId", user._id).eq("taskDate", taskDate))
-    .unique();
-  if (existing) return existing._id;
-  return await ctx.db.insert("dailyPlans", {
-    userId: user._id,
-    taskDate,
-    mantraOfTheDay: args.mantraOfTheDay,
-    createdAt: Date.now(),
-  });
+  const dominant = Array.isArray(imbalanceSummary?.dominant) ? imbalanceSummary.dominant : []
+  if (dominant.length > 0) {
+    lines.add(`Dominant elements: ${dominant.join(', ')}`)
+  }
+
+  const lacking = Array.isArray(imbalanceSummary?.lacking) ? imbalanceSummary.lacking : []
+  if (lacking.length > 0) {
+    lines.add(`Strengthen: ${lacking.join(', ')}`)
+  }
+
+  const grids = nameAnalysis?.elementFromGrids
+  if (grids && typeof grids === 'object') {
+    const entries = Object.entries(grids)
+      .filter(([, value]) => typeof value === 'number' && Number.isFinite(value) && value > 0)
+      .sort((a, b) => (Number(b[1]) || 0) - (Number(a[1]) || 0))
+      .slice(0, 2)
+    if (entries.length > 0) {
+      lines.add(`Name support: ${entries.map(([element]) => element).join(', ')}`)
+    }
+  }
+
+  return Array.from(lines)
 }
 
-export const getOrCreatePlan = mutation({
-  args: {
-    taskDate: v.optional(v.string()), // defaults to today (UTC)
-    mantraOfTheDay: v.optional(v.string()),
-  },
-  handler: async (ctx, args) => {
-    return await getOrCreatePlanImpl(ctx as any, args);
-  },
-});
+function buildZiWeiProvenance(category: CategoryInsight): string[] {
+  const lines: string[] = []
+  const label = humanizeCategory(category.category)
+  const summary = (category.summary ?? '').trim()
+  if (summary.length > 0) {
+    lines.push(`${label} — ${summary}`)
+  }
 
-export async function listTasksImpl(ctx: any, args: { planId: string }) {
-  const clerkId = await requireUserId(ctx);
-  const user = await ctx.db
-    .query("users")
-    .withIndex("by_clerkId", (q: any) => q.eq("clerkId", clerkId))
-    .unique();
-  if (!user) throw new Error("User profile missing");
+  const action = (category.dos?.[0] ?? category.opportunities?.[0] ?? '').trim()
+  if (action.length > 0) {
+    lines.push(`Action: ${action}`)
+  }
 
-  const plan = await ctx.db.get(args.planId);
-  if (!plan || plan.userId !== user._id) throw new Error("Access denied");
+  const notableEvent = (category.events ?? []).find((event) => typeof event?.event === 'string' && Number.isFinite(event?.chance))
+  if (notableEvent) {
+    lines.push(`Event: ${notableEvent.event} (${notableEvent.chance}%)`)
+  }
 
-  return await ctx.db
-    .query("dailyTaskItems")
-    .withIndex("by_plan_order", (q: any) => q.eq("planId", args.planId))
-    .order("asc")
-    .collect();
+  return Array.from(new Set(lines))
 }
 
-export const listTasks = query({
-  args: { planId: v.id("dailyPlans") },
-  handler: async (ctx, args) => {
-    return await listTasksImpl(ctx as any, args);
-  },
-});
+function buildTaskText(category: CategoryInsight, index: number): string {
+  const label = humanizeCategory(category.category)
+  const primary = (category.dos?.[0] ?? category.opportunities?.[0] ?? '').trim()
+  if (primary.length > 0) {
+    return `${label}: ${primary}`
+  }
+  const summary = (category.summary ?? '').trim()
+  if (summary.length > 0) {
+    return `${label}: ${summary}`
+  }
+  return `${label}: Integrate weekly focus ${index + 1}`
+}
 
-export async function seedTasksImpl(
-  ctx: any,
-  args: { planId: string; taskDate: string; tasks: { text: string; elementEmoji: string; minutes: number; benefit?: string }[] }
+function buildSeededTasks(
+  categories: CategoryInsight[],
+  weekHash: string,
+  baziProvenance: string[],
 ) {
-  const clerkId = await requireUserId(ctx);
-  const user = await ctx.db
-    .query("users")
-    .withIndex("by_clerkId", (q: any) => q.eq("clerkId", clerkId))
-    .unique();
-  if (!user) throw new Error("User profile missing");
+  const seeded = categories.map((category, index) => {
+    const taskText = buildTaskText(category, index)
+    const ziwei = buildZiWeiProvenance(category)
+    const provenance = {
+      bazi: baziProvenance,
+      ziwei,
+    }
+    const sortKey = Number.parseInt(hash(`${weekHash}|${category.category}|${index}|${taskText}`), 10) || 0
+    return { taskText, provenance, sortKey, fallbackIndex: index }
+  })
 
-  const plan = await ctx.db.get(args.planId);
-  if (!plan || plan.userId !== user._id) throw new Error("Access denied");
+  seeded.sort((a, b) => (a.sortKey === b.sortKey ? a.fallbackIndex - b.fallbackIndex : a.sortKey - b.sortKey))
+  return seeded.map((entry, idx) => ({
+    taskText: entry.taskText,
+    provenance: entry.provenance,
+    sortOrder: idx,
+  }))
+}
 
-  if (args.tasks.length < 3 || args.tasks.length > 5) {
-    throw new Error("Seed requires 3–5 tasks");
-  }
-  const now = Date.now();
+async function loadTasksForDate(ctx: any, userId: string, taskDate: string): Promise<DailyTaskDoc[]> {
+  const docs = await ctx.db
+    .query('dailyTasks')
+    .withIndex('by_user_date', (q: any) => q.eq('userId', userId).eq('taskDate', taskDate))
+    .collect()
+
+  return docs
+    .slice()
+    .sort((a: any, b: any) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
+}
+
+export async function executeSeedFromWeekly(ctx: any, args: SeedDailyTasksArgs) {
+  const clerkId = await requireUserId(ctx)
+  const user = await ensureUser(ctx, clerkId)
+
+  const normalizedTaskDate = normalizeDate(args.taskDate)
+  const { weekStart, weekEnd } = computeWeekRange(args.weekStart)
+  const weekHash = hash(`${weekStart}|${weekEnd}`)
+
   const existing = await ctx.db
-    .query("dailyTaskItems")
-    .withIndex("by_plan", (q: any) => q.eq("planId", args.planId))
-    .collect();
-  let sort = existing.length;
-  for (const t of args.tasks) {
-    await ctx.db.insert("dailyTaskItems", {
-      planId: args.planId,
+    .query('dailyTasks')
+    .withIndex('by_user_date', (q: any) => q.eq('userId', user._id).eq('taskDate', normalizedTaskDate))
+    .collect()
+
+  const hasSameWeek = existing.some((doc: any) => doc.weekHash === weekHash)
+  if (existing.length > 0 && !args.force && hasSameWeek) {
+    return existing
+      .slice()
+      .sort((a: any, b: any) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
+  }
+
+  if (existing.length > 0 && (args.force || !hasSameWeek)) {
+    for (const doc of existing) {
+      await ctx.db.delete(doc._id)
+    }
+  }
+
+  let parsedInsights: ReturnType<typeof ForecastInsights.parse>
+  try {
+    parsedInsights = ForecastInsights.parse(args.weeklyInsights)
+  } catch (error) {
+    throw new Error(`Invalid weekly insights payload: ${error instanceof Error ? error.message : String(error)}`)
+  }
+
+  const baziProvenance = buildBaziProvenance(args.derivedSnapshot ?? null)
+  const seeded = buildSeededTasks(parsedInsights.categories, weekHash, baziProvenance)
+  const now = Date.now()
+
+  for (const entry of seeded) {
+    await ctx.db.insert('dailyTasks', {
       userId: user._id,
-      taskDate: args.taskDate,
-      text: t.text,
-      elementEmoji: t.elementEmoji as any, // validated by schema
-      minutes: t.minutes,
-      benefit: t.benefit,
+      taskDate: normalizedTaskDate,
+      weekStart,
+      weekEnd,
+      weekHash,
+      taskText: entry.taskText,
+      source: 'weeklySeed',
+      provenance: entry.provenance,
+      snapshotHash: args.snapshotHash ?? null,
       done: false,
-      skipped: false,
-      sortOrder: sort++,
+      sortOrder: entry.sortOrder,
       createdAt: now,
-    });
+      updatedAt: now,
+    })
   }
+
+  return await loadTasksForDate(ctx, user._id, normalizedTaskDate)
 }
 
-export const seedTasks = mutation({
+export const seedFromWeekly = mutation({
   args: {
-    planId: v.id("dailyPlans"),
     taskDate: v.string(),
-    tasks: v.array(
-      v.object({
-        text: v.string(),
-        elementEmoji: v.union(...ELEMENT_EMOJIS.map((e) => v.literal(e))),
-        minutes: v.number(),
-        benefit: v.optional(v.string()),
-      })
-    ),
+    weekStart: v.string(),
+    weeklyInsights: v.any(),
+    derivedSnapshot: v.optional(v.any()),
+    snapshotHash: v.optional(v.string()),
+    force: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
-    await seedTasksImpl(ctx as any, args);
+    return await executeSeedFromWeekly(ctx as any, args as SeedDailyTasksArgs)
   },
-});
+})
 
-export async function toggleTaskImpl(ctx: any, args: { itemId: string; field: "done" | "skipped" }) {
-  const clerkId = await requireUserId(ctx);
-  const user = await ctx.db
-    .query("users")
-    .withIndex("by_clerkId", (q: any) => q.eq("clerkId", clerkId))
-    .unique();
-  if (!user) throw new Error("User profile missing");
+export const listByDate = query({
+  args: {
+    taskDate: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const clerkId = await requireUserId(ctx)
+    const user = await ensureUser(ctx, clerkId)
+    const normalizedTaskDate = normalizeDate(args.taskDate)
+    return await loadTasksForDate(ctx, user._id, normalizedTaskDate)
+  },
+})
 
-  const item = await ctx.db.get(args.itemId);
-  if (!item) throw new Error("Task not found");
-  if (item.userId !== user._id) throw new Error("Access denied");
-
-  if (args.field === "done") {
-    return await ctx.db.patch(args.itemId, {
-      done: !item.done,
-      skipped: item.skipped && !item.done ? false : item.skipped, // if toggling done on, clear skipped
-      updatedAt: Date.now(),
-    });
-  } else {
-    return await ctx.db.patch(args.itemId, {
-      skipped: !item.skipped,
-      done: item.done && !item.skipped ? false : item.done,
-      updatedAt: Date.now(),
-    });
+export async function executeToggle(ctx: any, taskId: string) {
+  const clerkId = await requireUserId(ctx)
+  const user = await ensureUser(ctx, clerkId)
+  const doc = await ctx.db.get(taskId)
+  if (!doc || doc.userId !== user._id) {
+    throw new Error('Task not found')
   }
+  const now = Date.now()
+  await ctx.db.patch(taskId, { done: !doc.done, updatedAt: now })
+  return await ctx.db.get(taskId)
 }
 
-export const toggleTask = mutation({
+export const toggle = mutation({
   args: {
-    itemId: v.id("dailyTaskItems"),
-    field: v.union(v.literal("done"), v.literal("skipped")),
+    taskId: v.id('dailyTasks'),
   },
   handler: async (ctx, args) => {
-    return await toggleTaskImpl(ctx as any, args as any);
+    return await executeToggle(ctx as any, args.taskId as string)
   },
-});
+})
 
-export async function reorderTasksImpl(ctx: any, args: { planId: string; orderedItemIds: string[] }) {
-  const clerkId = await requireUserId(ctx);
-  const user = await ctx.db
-    .query("users")
-    .withIndex("by_clerkId", (q: any) => q.eq("clerkId", clerkId))
-    .unique();
-  if (!user) throw new Error("User profile missing");
-
-  const plan = await ctx.db.get(args.planId);
-  if (!plan || plan.userId !== user._id) throw new Error("Access denied");
-
-  // Basic guard: ensure all items belong to the plan
-  const docs = await Promise.all(args.orderedItemIds.map((id) => ctx.db.get(id)));
-  for (const d of docs) {
-    if (!d || d.planId !== args.planId) throw new Error("Mismatched item/plan");
+export async function executeReorder(ctx: any, orderedTaskIds: string[]) {
+  if (orderedTaskIds.length === 0) return []
+  const clerkId = await requireUserId(ctx)
+  const user = await ensureUser(ctx, clerkId)
+  const docs = await Promise.all(orderedTaskIds.map((id) => ctx.db.get(id)))
+  const firstDoc = docs[0]
+  if (!firstDoc) {
+    throw new Error('Tasks not found')
   }
-  // Batch stable ordering
-  let i = 0;
-  for (const id of args.orderedItemIds) {
-    await ctx.db.patch(id, { sortOrder: i++, updatedAt: Date.now() });
+  for (const doc of docs) {
+    if (!doc || doc.userId !== user._id) {
+      throw new Error('Access denied')
+    }
   }
+  const now = Date.now()
+  for (let i = 0; i < orderedTaskIds.length; i++) {
+    await ctx.db.patch(orderedTaskIds[i], { sortOrder: i, updatedAt: now })
+  }
+  const normalizedTaskDate = normalizeDate(firstDoc.taskDate)
+  return await loadTasksForDate(ctx, user._id, normalizedTaskDate)
 }
 
-export const reorderTasks = mutation({
+export const reorder = mutation({
   args: {
-    planId: v.id("dailyPlans"),
-    orderedItemIds: v.array(v.id("dailyTaskItems")),
+    orderedTaskIds: v.array(v.id('dailyTasks')),
   },
   handler: async (ctx, args) => {
-    await reorderTasksImpl(ctx as any, args as any);
+    return await executeReorder(ctx as any, args.orderedTaskIds as string[])
   },
-});
+})

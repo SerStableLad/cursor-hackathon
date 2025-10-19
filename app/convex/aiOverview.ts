@@ -4,12 +4,7 @@ import { requireUserId } from './authHelpers'
 import { generateOverview } from '../src/lib/ai/overview'
 import { callGeminiJSON, logLLMPrompt, logLLMOutput, logLLMError } from './llm'
 import { internal } from './_generated/api'
-
-function hash(input: string): string {
-  let h = 0
-  for (let i = 0; i < input.length; i++) h = (h * 31 + input.charCodeAt(i)) | 0
-  return `${h >>> 0}`
-}
+import { createTelemetryEmitter, hash } from './utils'
 
 export const generate = action({
   args: {
@@ -26,6 +21,15 @@ export const generate = action({
 
     // Permanent cache per snapshot hash
     const snapshotHash = hash(JSON.stringify(args.derivedSnapshot || {}))
+    const telemetry = createTelemetryEmitter(
+      (name, data) => console.log(`[telemetry] ${name}`, data),
+      {
+        scope: 'ai.overview',
+        snapshotHash,
+        userId: String(user._id ?? ''),
+        forceFresh: Boolean(args.forceFresh),
+      },
+    )
     const fetchExisting = () =>
       ctx.runQuery(internal.internalOverviews._getOverviewBySnapshot, {
         userId: user._id,
@@ -35,7 +39,16 @@ export const generate = action({
     let existing: any = null
     if (!args.forceFresh) {
       existing = (await fetchExisting()) as any
-      if (existing) return existing.overview
+      if (existing) {
+        telemetry.event('ai.overview.cache.hit', {
+          overviewId: String(existing._id ?? ''),
+          createdAt: existing.createdAt ?? null,
+        })
+        return existing.overview
+      }
+      telemetry.event('ai.overview.cache.miss', { reason: 'missing' })
+    } else {
+      telemetry.event('ai.overview.cache.miss', { reason: 'force_fresh' })
     }
 
     const llm = async (prompt: string) => {
@@ -46,14 +59,18 @@ export const generate = action({
         return out
       } catch (e) {
         logLLMError('Overview', e)
+        telemetry.event('ai.overview.llm.error', {
+          message: e instanceof Error ? e.message : String(e),
+        })
         throw e
       }
     }
 
+    telemetry.event('ai.overview.generate.start')
     const overview = await generateOverview({
       derivedSnapshot: args.derivedSnapshot,
       llm,
-      telemetry: { event: (name, data) => console.log(`[telemetry] ${name}`, data) },
+      telemetry,
     })
 
     // Upsert cache
@@ -63,12 +80,14 @@ export const generate = action({
         id: existing._id,
         overview: overview as any,
       })
+      telemetry.event('ai.overview.persist.update', { overviewId: String(existing._id ?? '') })
     } else {
       await ctx.runMutation(internal.internalOverviews._insertOverview, {
         userId: user._id,
         snapshotHash,
         overview: overview as any,
       })
+      telemetry.event('ai.overview.persist.insert')
     }
 
     return overview

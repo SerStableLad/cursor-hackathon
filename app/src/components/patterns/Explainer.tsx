@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
-import Button from '../ui/button'
+import Button from '@/components/ui/button'
 import { useMutation, useQuery } from 'convex/react'
 import { api } from '../../../convex/_generated/api'
+import { useNoAuth } from '@/lib/noauth'
+import { useDismissibleExplainer } from '@/hooks/useDismissibleExplainer'
 
 export type ExplainerProps = {
   storageKey: string
@@ -11,40 +12,23 @@ export type ExplainerProps = {
 }
 
 export default function Explainer({ storageKey, title = "Sage’s Words", children, revisitLabel = "Sage’s Words" }: ExplainerProps) {
-  const [open, setOpen] = useState(false)
-  const [dismissed, setDismissed] = useState(false)
-  const noAuth = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('noauth') === '1'
+  const noAuth = useNoAuth()
   const prefs = useQuery(api.user.getPreferences, noAuth ? 'skip' : {}) as { explainersDismissed: Record<string, boolean> } | undefined
   const setDismissedRemote = useMutation(api.user.setExplainerDismissed)
 
-  useEffect(() => {
-    if (!noAuth && prefs) {
-      const isDismissed = !!prefs.explainersDismissed?.[storageKey]
-      setDismissed(isDismissed)
-      setOpen(!isDismissed)
-      return
-    }
-    try {
-      const v = localStorage.getItem(storageKey)
-      const isDismissed = v === '1'
-      setDismissed(isDismissed)
-      setOpen(!isDismissed)
-    } catch {
-      setOpen(true)
-    }
-  }, [noAuth, prefs, storageKey])
+  const remoteDismissed = prefs?.explainersDismissed?.[storageKey]
+  const { ready, isOpen, dismissed, dismiss, open } = useDismissibleExplainer({
+    storageKey,
+    noAuth,
+    remoteDismissed,
+    onRemoteDismiss: noAuth ? undefined : () => setDismissedRemote({ key: storageKey }),
+  })
 
-  const dismiss = () => {
-    if (!noAuth) {
-      try { void setDismissedRemote({ key: storageKey }) } catch {}
-    } else {
-      try { localStorage.setItem(storageKey, '1') } catch {}
-    }
-    setDismissed(true)
-    setOpen(false)
+  if (!ready) {
+    return null
   }
 
-  if (open) {
+  if (isOpen) {
     return (
       <div className="panel-sage" role="note" aria-live="polite">
         <div className="flex items-start justify-between gap-4">
@@ -60,18 +44,13 @@ export default function Explainer({ storageKey, title = "Sage’s Words", childr
     )
   }
 
+  if (!dismissed) return null
+
   return (
     <div className="flex justify-end">
-      {!dismissed && (
-        <Button variant="ghost" onClick={() => setOpen(true)} aria-label={revisitLabel}>
-          {revisitLabel}
-        </Button>
-      )}
-      {dismissed && (
-        <Button variant="ghost" onClick={() => setOpen(true)} aria-label={revisitLabel}>
-          {revisitLabel}
-        </Button>
-      )}
+      <Button variant="ghost" onClick={open} aria-label={revisitLabel}>
+        {revisitLabel}
+      </Button>
     </div>
   )
 }

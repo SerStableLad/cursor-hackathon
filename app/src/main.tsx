@@ -3,9 +3,10 @@ import { createRoot } from "react-dom/client";
 import { ClerkProvider, useAuth } from "@clerk/clerk-react";
 import { ConvexProviderWithClerk } from "convex/react-clerk";
 import { ConvexReactClient } from "convex/react";
-import "./index.css";
-import App from "./App.tsx";
-import { ErrorBoundary } from "./ErrorBoundary.tsx";
+import "@/index.css";
+import App from "@/App.tsx";
+import { ErrorBoundary } from "@/ErrorBoundary.tsx";
+import { getNoAuthFlag } from "@/lib/noauth";
 
 function isValidUrl(s: unknown): boolean {
   if (!s || typeof s !== "string") return false;
@@ -18,9 +19,7 @@ function isValidUrl(s: unknown): boolean {
 }
 
 const rootEl = document.getElementById("root")!;
-const noAuth =
-  typeof window !== "undefined" &&
-  new URLSearchParams(window.location.search).get("noauth") === "1";
+const noAuth = getNoAuthFlag();
 
 const PK = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string | undefined;
 const CONVEX_URL = import.meta.env.VITE_CONVEX_URL as string | undefined;

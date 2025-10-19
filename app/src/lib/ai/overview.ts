@@ -3,6 +3,12 @@ import { OverviewInsights } from '../zod-schemas/overview'
 import { sanitizeOverviewInsights } from './safety'
 import { formatErrorForTelemetry } from './errorFormatting'
 import type { Telemetry } from './telemetry'
+import {
+  INSIGHT_CATEGORIES,
+  ensureCategoryCoverage,
+  normalizeCategoryAlias,
+  type InsightCategory,
+} from './normalizers'
 
 export type LLM = (prompt: string) => Promise<unknown>
 
@@ -13,21 +19,25 @@ export type GenerateOverviewArgs = {
   telemetry?: Telemetry
 }
 
-const REQUIRED: Array<'health'|'wealth'|'career'|'relationships'|'personalGrowth'> = [
-  'health','wealth','career','relationships','personalGrowth'
-]
-
-function fallbackCards(): { category: typeof REQUIRED[number]; headline: string; insight: string }[] {
-  return REQUIRED.map((category) => ({
+function fallbackCards(): { category: InsightCategory; headline: string; insight: string }[] {
+  return INSIGHT_CATEGORIES.map((category) => ({
     category,
     headline: category === 'personalGrowth' ? 'Steady your inner compass' : `Focus on ${category}`,
     insight: 'Small, steady actions restore balance.',
   }))
 }
 
+type OverviewLLMCard = Record<string, unknown>
+
+type OverviewCardCandidate = {
+  category: InsightCategory | undefined
+  headline: string
+  insight: string
+}
+
 export async function generateOverview({ derivedSnapshot: snap, llm, maxRetries = 2, telemetry }: GenerateOverviewArgs) {
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
-  let lastError: any
+  let lastError: unknown
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     try {
       const context = ((): string => {
@@ -36,7 +46,9 @@ export async function generateOverview({ derivedSnapshot: snap, llm, maxRetries 
             year: `${snap.pillars?.year?.stem ?? ''}-${snap.pillars?.year?.branch ?? ''}`,
             month: `${snap.pillars?.month?.stem ?? ''}-${snap.pillars?.month?.branch ?? ''}`,
             day: `${snap.pillars?.day?.stem ?? ''}-${snap.pillars?.day?.branch ?? ''}`,
-            hour: snap.pillars?.hour ? `${(snap as any).pillars.hour.stem}-${(snap as any).pillars.hour.branch}` : undefined,
+            hour: snap.pillars?.hour
+              ? `${snap.pillars.hour.stem}-${snap.pillars.hour.branch}`
+              : undefined,
           }
           const ctx = {
             dayMaster: snap.dayMaster,
@@ -70,67 +82,27 @@ export async function generateOverview({ derivedSnapshot: snap, llm, maxRetries 
       const raw = await llm(prompt)
       const parsedJSON = typeof raw === 'string' ? JSON.parse(raw) : raw
 
-      // Coerce common variants into the expected schema shape
-      let obj: unknown = parsedJSON
-      if (parsedJSON && typeof parsedJSON === 'object') {
-        const anyObj = parsedJSON as any
-        if (!('summary' in anyObj) && 'overview' in anyObj) {
-          anyObj.summary = anyObj.overview
-        }
-        if (!('cards' in anyObj)) {
-          const maybe = anyObj.items || anyObj.categories
-          if (Array.isArray(maybe)) anyObj.cards = maybe
-        }
-        obj = anyObj
+      const summaryText =
+        extractOverviewSummary(parsedJSON) ?? buildFallbackOverviewSummary(snap)
+      const cardsSource = coerceOverviewCards(parsedJSON)
+      const normalizedCards = ensureCategoryCoverage(
+        (cardsSource ?? []).map((card) => normalizeOverviewCard(card)),
+        {
+          getCategory: (item) => item.category,
+          makeFallback: (category) => createOverviewFallback(category),
+        },
+      ).map((card, index) => ({
+        category: INSIGHT_CATEGORIES[index],
+        headline: card.headline,
+        insight: card.insight,
+      }))
+
+      const normalizedPayload = {
+        summary: summaryText,
+        cards: normalizedCards,
       }
 
-      // Normalize card shapes and categories
-      if (obj && typeof obj === 'object') {
-        const anyObj = obj as any
-        if (Array.isArray(anyObj.cards)) {
-          const aliases: Record<string, typeof REQUIRED[number]> = {
-            health: 'health',
-            wealth: 'wealth',
-            career: 'career',
-            relationships: 'relationships',
-            relationship: 'relationships',
-            'personal growth': 'personalGrowth',
-            personalgrowth: 'personalGrowth',
-            personal_growth: 'personalGrowth',
-            personal: 'personalGrowth',
-            growth: 'personalGrowth',
-          }
-          const mapped = anyObj.cards.map((c: any) => {
-            const rawName: string | undefined = c?.category ?? c?.name
-            const key = typeof rawName === 'string' ? rawName.trim().toLowerCase() : ''
-            const category = aliases[key]
-            return {
-              category,
-              headline: String(c?.headline ?? c?.title ?? ''),
-              insight: String(c?.insight ?? c?.summary ?? c?.overview ?? ''),
-            }
-          })
-          // Deduplicate and keep only valid categories
-          const byCat = new Map<string, any>()
-          for (const it of mapped) {
-            if (it.category && !byCat.has(it.category)) byCat.set(it.category, it)
-          }
-          // Fill missing categories
-          for (const cat of REQUIRED) {
-            if (!byCat.has(cat)) {
-              byCat.set(cat, {
-                category: cat,
-                headline: cat === 'personalGrowth' ? 'Steady your inner compass' : `Focus on ${cat}`,
-                insight: 'Small, steady actions restore balance.',
-              })
-            }
-          }
-          anyObj.cards = REQUIRED.map((c) => byCat.get(c))
-          obj = anyObj
-        }
-      }
-
-      const parsed = OverviewInsights.parse(obj)
+      const parsed = OverviewInsights.parse(normalizedPayload)
       telemetry?.event('ai.overview.success', { attempt })
       return sanitizeOverviewInsights(parsed)
     } catch (err) {
@@ -140,18 +112,8 @@ export async function generateOverview({ derivedSnapshot: snap, llm, maxRetries 
       telemetry?.event('ai.overview.retry', { attempt, error: telemetryError })
       console.warn('[ai.generateOverview] validation failure', { attempt, error: message })
       if (attempt === maxRetries) {
-        // On final failure, return a minimal safe fallback
-        const dominant = (snap.imbalanceSummary?.dominant || []).join(', ') || '—'
-        const lacking = (snap.imbalanceSummary?.lacking || []).join(', ') || '—'
-        const nameEl = snap.nameAnalysis?.elementFromGrids || {}
-        const nameSummary = Object.entries(nameEl)
-          .filter(([, v]) => typeof v === 'number' && v > 0)
-          .sort((a, b) => (b[1] as number) - (a[1] as number))
-          .slice(0, 2)
-          .map(([k]) => k)
-          .join(', ')
         return {
-          summary: `Balance flows where ${dominant} is strong; attend to ${lacking} to steady your path. Name influence: your name emphasizes ${nameSummary || 'subtle balancing'}, which can support steadiness when applied with intention.`,
+          summary: buildFallbackOverviewSummary(snap),
           cards: fallbackCards(),
         }
       }
@@ -159,4 +121,85 @@ export async function generateOverview({ derivedSnapshot: snap, llm, maxRetries 
     }
   }
   throw new Error('unreachable')
+}
+
+function extractOverviewSummary(input: unknown): string | null {
+  if (typeof input === 'string' && input.trim().length > 0) {
+    return input.trim()
+  }
+  if (!isRecord(input)) return null
+  const record = input as Record<string, unknown>
+  const summary = record.summary ?? record.overview
+  if (typeof summary === 'string' && summary.trim().length > 0) {
+    return summary.trim()
+  }
+  return null
+}
+
+function coerceOverviewCards(input: unknown): OverviewLLMCard[] | null {
+  if (Array.isArray(input)) {
+    return input.filter(isRecord)
+  }
+  if (!isRecord(input)) return null
+  const record = input as Record<string, unknown>
+  const candidate =
+    record.cards ?? record.items ?? record.categories ?? record.data ?? null
+  if (Array.isArray(candidate)) {
+    return candidate.filter(isRecord)
+  }
+  return null
+}
+
+function normalizeOverviewCard(raw: OverviewLLMCard): OverviewCardCandidate {
+  const category = normalizeCategoryAlias(raw.category ?? raw.name)
+  const headlineSource =
+    (typeof raw.headline === 'string' && raw.headline.trim()) ||
+    (typeof raw.title === 'string' && raw.title.trim()) ||
+    ''
+  const insightSource =
+    (typeof raw.insight === 'string' && raw.insight.trim()) ||
+    (typeof raw.summary === 'string' && raw.summary.trim()) ||
+    (typeof raw.overview === 'string' && raw.overview.trim()) ||
+    ''
+  const fallbackHeadline =
+    category === 'personalGrowth'
+      ? 'Steady your inner compass'
+      : category
+      ? `Focus on ${category}`
+      : 'Focus on balance'
+  const fallbackInsight = 'Small, steady actions restore balance.'
+  return {
+    category,
+    headline: headlineSource.length > 0 ? headlineSource : fallbackHeadline,
+    insight: insightSource.length > 0 ? insightSource : fallbackInsight,
+  }
+}
+
+function createOverviewFallback(category: InsightCategory): OverviewCardCandidate {
+  return {
+    category,
+    headline: category === 'personalGrowth' ? 'Steady your inner compass' : `Focus on ${category}`,
+    insight: 'Small, steady actions restore balance.',
+  }
+}
+
+function buildFallbackOverviewSummary(snapshot: DerivedSnapshot): string {
+  const dominant = (snapshot.imbalanceSummary?.dominant ?? []).join(', ') || '—'
+  const lacking = (snapshot.imbalanceSummary?.lacking ?? []).join(', ') || '—'
+  const nameEl = snapshot.nameAnalysis?.elementFromGrids ?? {}
+  const nameSummary = Object.entries(nameEl)
+    .filter(([, value]) => typeof value === 'number' && value > 0)
+    .sort((a, b) => {
+      const bVal = typeof b[1] === 'number' ? b[1] : 0
+      const aVal = typeof a[1] === 'number' ? a[1] : 0
+      return bVal - aVal
+    })
+    .slice(0, 2)
+    .map(([key]) => key)
+    .join(', ')
+  return `Balance flows where ${dominant} is strong; attend to ${lacking} to steady your path. Name influence: your name emphasizes ${nameSummary || 'subtle balancing'}, which can support steadiness when applied with intention.`
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
 }

@@ -1,21 +1,23 @@
 import { useEffect, useMemo, useState, useCallback, useRef } from 'react'
 import { useAction, useQuery } from 'convex/react'
 import { api } from '../../convex/_generated/api'
-import Card from '../components/ui/card'
-import Explainer from '../components/patterns/Explainer'
-import { useDerivedSnapshot } from '../contexts/DerivedSnapshotContext'
-import { FengShuiInsights, FengShuiPromptInput, type Room } from '../lib/zod-schemas/fengshui'
+import Card from '@/components/ui/card'
+import Explainer from '@/components/patterns/Explainer'
+import { useDerivedSnapshot } from '@/contexts/DerivedSnapshotContext'
+import { FengShuiInsights, FengShuiPromptInput, type Room } from '@/lib/zod-schemas/fengshui'
 import {
   type FengShuiOnboardingStoredState,
   useFengShuiOnboarding,
-} from '../components/fengshui/useFengShuiOnboarding'
-import FengShuiOnboardingModal, { type PartnerInvitePayload } from '../components/fengshui/FengShuiOnboardingModal'
-import { FENG_SHUI_AREAS, FENG_SHUI_AREA_LABELS, type FengShuiAreaId, type CompassDirection } from '../lib/fengshui/constants'
+} from '@/components/fengshui/useFengShuiOnboarding'
+import FengShuiOnboardingModal, { type PartnerInvitePayload } from '@/components/fengshui/FengShuiOnboardingModal'
+import { FENG_SHUI_AREAS, FENG_SHUI_AREA_LABELS, type FengShuiAreaId, type CompassDirection } from '@/lib/fengshui/constants'
 import FengShuiCards, {
   DIRECTION_LABELS,
   type FengShuiAreaGroup,
   type FengShuiCardRecommendation,
-} from '../components/fengshui/FengShuiCards'
+} from '@/components/fengshui/FengShuiCards'
+import { useNoAuth } from '@/lib/noauth'
+import { hashObject } from '@/lib/hash'
 
 type StoredAreaReco = {
   _id: string
@@ -163,7 +165,8 @@ function deriveEntryGate({ existence, latest, onboarding }: EntryGateInput): Ent
 
 export default function FengShuiPage() {
   const { snapshot, setSnapshot } = useDerivedSnapshot()
-  const noAuth = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('noauth') === '1'
+  const baziSnapshot = snapshot?.bazi ?? null
+  const noAuth = useNoAuth()
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [recos, setRecos] = useState<ReturnType<typeof FengShuiInsights.parse> | null>(null)
@@ -183,7 +186,7 @@ export default function FengShuiPage() {
   const baseQueryArgs = noAuth ? 'skip' : undefined
   const recommendationsExistence = useQuery(api.fengshui.hasRecommendationsForUser, baseQueryArgs)
   const latest = useQuery(api.fengshui.listLatest, noAuth ? 'skip' : { limit: 1 })
-  const latestSnapshot = useQuery(api.bazi.latest, baseQueryArgs)
+  const latestSnapshot = useQuery(api.snapshots.latest, baseQueryArgs)
   const { showOnboarding, forceOnboarding, shouldResetOnboarding } = deriveEntryGate({ existence: recommendationsExistence, latest, onboarding })
   const latestGroup = Array.isArray(latest) && latest.length > 0 ? latest[0] : null
   const [areasMeta, setAreasMeta] = useState<Map<FengShuiAreaId, { label?: string; direction: CompassDirection }>>(
@@ -203,12 +206,19 @@ export default function FengShuiPage() {
   }, [shouldResetOnboarding, onboarding.actions])
 
   useEffect(() => {
-    if (!snapshot && latestSnapshot) {
-      try {
-        setSnapshot(latestSnapshot)
-      } catch {
-        // ignore invalid snapshot payloads
-      }
+    if (snapshot) return
+    if (latestSnapshot === undefined || latestSnapshot === null) return
+    try {
+      const next = latestSnapshot as any
+      setSnapshot({
+        version: 'v3',
+        snapshotHash: next.snapshotHash ?? `legacy:${hashObject(next.baziData)}`,
+        bazi: next.baziData,
+        ziwei: next.ziweiData ?? null,
+        provenance: next.provenance ?? null,
+      })
+    } catch {
+      // ignore invalid snapshot payloads
     }
   }, [snapshot, latestSnapshot, setSnapshot])
 
@@ -342,7 +352,7 @@ export default function FengShuiPage() {
 
   const requestRecommendations = useCallback(
     async (input: FengShuiPromptInput) => {
-      if (!snapshot) return
+      if (!baziSnapshot) return
       setLoading(true)
       setError(null)
       setRecos(null)
@@ -353,7 +363,7 @@ export default function FengShuiPage() {
         const result = await generate({
           areas: requestAreas,
           inputs: input,
-          derivedSnapshot: snapshot,
+          derivedSnapshot: baziSnapshot,
         })
         const validated = FengShuiInsights.parse(result)
         setRecos(validated)
@@ -365,11 +375,11 @@ export default function FengShuiPage() {
         setLoading(false)
       }
     },
-    [generate, snapshot],
+    [generate, baziSnapshot],
   )
 
   const handleOnboardingComplete = useCallback(async () => {
-    if (!snapshot) {
+    if (!baziSnapshot) {
       throw new Error('Add your BaZi snapshot before finishing onboarding.')
     }
     const state = onboarding.state
@@ -380,10 +390,10 @@ export default function FengShuiPage() {
     await requestRecommendations(promptInput)
     onboarding.actions.complete()
     lastAutoGenerationKey.current = buildAutoGenerationKey(state)
-  }, [snapshot, onboarding.state, onboarding.actions, requestRecommendations])
+  }, [baziSnapshot, onboarding.state, onboarding.actions, requestRecommendations])
 
   useEffect(() => {
-    if (!snapshot) return
+    if (!baziSnapshot) return
     if (!onboardingSnapshot) return
     if (!onboarding.selectors.hasCompleted) return
     if (showOnboarding) return
@@ -400,7 +410,7 @@ export default function FengShuiPage() {
     void requestRecommendations(promptInput).catch(() => {
       // keep the key to avoid tight retry loops; new inputs will trigger again
     })
-  }, [snapshot, onboardingSnapshot, onboarding.selectors.hasCompleted, hasRecommendations, requestRecommendations, showOnboarding])
+  }, [baziSnapshot, onboardingSnapshot, onboarding.selectors.hasCompleted, hasRecommendations, requestRecommendations, showOnboarding])
 
   const toggleFlip = (area: FengShuiAreaId) => {
     setFlipped((prev) => ({ ...prev, [area]: !prev[area] }))
@@ -439,7 +449,7 @@ export default function FengShuiPage() {
 
       {error ? (
         <Card>
-          <Card.Body className="help-sage text-sm" style={{ color: 'var(--color-sage-red)' }}>
+          <Card.Body className="help-sage text-sm text-sage-error">
             {error}
           </Card.Body>
         </Card>

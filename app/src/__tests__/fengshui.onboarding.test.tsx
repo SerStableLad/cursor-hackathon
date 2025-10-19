@@ -8,6 +8,27 @@ const actionSpies: Array<ReturnType<typeof vi.fn>> = []
 let latestMock: any = []
 let existenceMock: { hasAny: boolean } | undefined
 
+const sampleBaziSnapshot = {
+  pillars: {
+    year: { stem: 'Jia', branch: 'Zi', hiddenStems: ['Jia'] },
+    month: { stem: 'Yi', branch: 'Chou', hiddenStems: ['Yi'] },
+    day: { stem: 'Bing', branch: 'Yin', hiddenStems: ['Bing'] },
+  },
+  dayMaster: 'Jia',
+  elementScores: { wood: 50, fire: 20, earth: 10, metal: 10, water: 10 },
+  imbalanceSummary: { dominant: ['wood'], lacking: ['earth'], comment: '' },
+  nameAnalysis: {
+    tiange: 1,
+    dige: 1,
+    renge: 1,
+    waige: 1,
+    zongge: 1,
+    elementFromGrids: { wood: 1, fire: 1, earth: 1, metal: 1, water: 1 },
+    auspicious: { tiange: true, dige: true, renge: true, waige: true, zongge: true },
+  },
+  accuracy: 'partial',
+} as const
+
 async function findModalWithContinueButton() {
   const dialogs = await screen.findAllByRole('dialog', { name: /feng shui onboarding/i })
   const modal = dialogs.find((dialog) => within(dialog).queryByRole('button', { name: /continue/i }))
@@ -250,7 +271,13 @@ describe('FengShui mini onboarding', () => {
   })
 
   it('opens the guided prompt builder modal on demand', async () => {
-    localStorage.setItem('derivedSnapshot:v1', JSON.stringify({ id: 'snapshot-1' }))
+    localStorage.setItem('snapshot.v3', JSON.stringify({
+      version: 'v3',
+      snapshotHash: 'test-snapshot',
+      bazi: sampleBaziSnapshot,
+      ziwei: null,
+      provenance: null,
+    }))
     localStorage.setItem('fengshui:onboarding:v2', '1')
     localStorage.setItem('fengshui:onboarding:v2:completed', '1')
     localStorage.setItem('fengshui:onboarding:v2:state', JSON.stringify({

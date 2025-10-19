@@ -1,4 +1,4 @@
-import { internalQuery, internalMutation } from './_generated/server'
+import { internalMutation, internalQuery } from './_generated/server'
 import { v } from 'convex/values'
 
 export const _getUserByClerkId = internalQuery({
@@ -11,20 +11,20 @@ export const _getUserByClerkId = internalQuery({
   },
 })
 
-export const _listForecastsByUserType = internalQuery({
+export const _getWeeklyByHash = internalQuery({
   args: {
     userId: v.id('users'),
-    type: v.union(v.literal('daily'), v.literal('weekly'), v.literal('monthly'), v.literal('yearly')),
+    weekHash: v.string(),
   },
-  handler: async (ctx, { userId, type }) => {
+  handler: async (ctx, { userId, weekHash }) => {
     return await ctx.db
       .query('forecasts')
-      .withIndex('by_user_type', (q: any) => q.eq('userId', userId).eq('type', type))
-      .collect()
+      .withIndex('by_user_weekHash', (q: any) => q.eq('userId', userId).eq('weekHash', weekHash))
+      .unique()
   },
 })
 
-export const _listForecastsByUser = internalQuery({
+export const _listWeeklyByUser = internalQuery({
   args: { userId: v.id('users') },
   handler: async (ctx, { userId }) => {
     return await ctx.db
@@ -34,30 +34,57 @@ export const _listForecastsByUser = internalQuery({
   },
 })
 
-export const _insertForecast = internalMutation({
+export const _insertWeeklyForecast = internalMutation({
   args: {
     userId: v.id('users'),
-    type: v.union(v.literal('daily'), v.literal('weekly'), v.literal('monthly'), v.literal('yearly')),
+    weekStart: v.string(),
+    weekEnd: v.string(),
+    weekHash: v.string(),
     insights: v.any(),
-    periodHash: v.optional(v.string()),
+    promptHash: v.optional(v.string()),
+    llmVersion: v.optional(v.string()),
+    now: v.number(),
   },
   handler: async (ctx, args) => {
+    const timestamp = args.now
     await ctx.db.insert('forecasts', {
       userId: args.userId,
-      type: args.type,
+      weekStart: args.weekStart,
+      weekEnd: args.weekEnd,
+      weekHash: args.weekHash,
       insights: args.insights,
-      periodHash: args.periodHash,
-      createdAt: Date.now(),
+      promptHash: args.promptHash,
+      llmVersion: args.llmVersion,
+      createdAt: timestamp,
+      updatedAt: timestamp,
     } as any)
   },
 })
 
-export const _updateForecast = internalMutation({
+export const _updateWeeklyForecast = internalMutation({
   args: {
     id: v.id('forecasts'),
     insights: v.any(),
+    promptHash: v.optional(v.string()),
+    llmVersion: v.optional(v.string()),
+    now: v.number(),
   },
-  handler: async (ctx, { id, insights }) => {
-    await ctx.db.patch(id, { insights, createdAt: Date.now() } as any)
+  handler: async (ctx, { id, insights, promptHash, llmVersion, now }) => {
+    await ctx.db.patch(id, {
+      insights,
+      promptHash,
+      llmVersion,
+      updatedAt: now,
+    } as any)
+  },
+})
+
+export const _backfillForecastUpdatedAt = internalMutation({
+  args: {
+    id: v.id('forecasts'),
+    now: v.number(),
+  },
+  handler: async (ctx, { id, now }) => {
+    await ctx.db.patch(id, { updatedAt: now } as any)
   },
 })

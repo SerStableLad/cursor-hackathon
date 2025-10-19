@@ -1,17 +1,20 @@
-import { useEffect, useState } from 'react'
-import Card from '../ui/card'
-import Button from '../ui/button'
-import Input, { FormField, InputDate, InputTime } from '../ui/input'
-import { computeDerivedSnapshot } from '../../lib/bazi-engine/snapshot'
-import Explainer from '../patterns/Explainer'
-import { useDerivedSnapshot } from '../../contexts/DerivedSnapshotContext'
-import { useMutation, useQuery } from 'convex/react'
+import { useEffect, useMemo, useState } from 'react'
+import Card from '@/components/ui/card'
+import Button from '@/components/ui/button'
+import Input, { FormField, InputDate, InputTime } from '@/components/ui/input'
+import { computeDerivedSnapshot } from '@/lib/bazi-engine/snapshot'
+import Explainer from '@/components/patterns/Explainer'
+import { useDerivedSnapshot } from '@/contexts/DerivedSnapshotContext'
+import { useAction, useQuery } from 'convex/react'
 import { api } from '../../../convex/_generated/api'
 import ProgressSteps from './ProgressSteps'
+import { useNoAuth } from '@/lib/noauth'
+import { pushPath, replacePath } from '@/lib/navigation'
+import { hashObject, hashString } from '@/lib/hash'
 
 export default function Onboarding() {
-  const { setSnapshot } = useDerivedSnapshot()
-  const noAuth = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('noauth') === '1'
+  const { snapshot, setSnapshot } = useDerivedSnapshot()
+  const noAuth = useNoAuth()
   const [surname, setSurname] = useState('')
   const [givenName, setGivenName] = useState('')
   const [birthDate, setBirthDate] = useState('') // YYYY-MM-DD
@@ -19,10 +22,22 @@ export default function Onboarding() {
   const [error, setError] = useState<string | null>(null)
   const [accuracy, setAccuracy] = useState<'full' | 'partial' | null>(null)
   const [snapshotObj, setSnapshotObj] = useState<any>(null)
-  const saveDerived = useMutation(api.bazi.saveDerived)
-  const hasSnapshot = useQuery(api.bazi.hasSnapshot, noAuth ? 'skip' : {}) as boolean | undefined
+  const [submitError, setSubmitError] = useState<string | null>(null)
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const generateSnapshot = useAction(api.aiSnapshot.generate)
+  const hasSnapshot = useQuery(api.snapshots.hasSnapshot, noAuth ? 'skip' : {}) as boolean | undefined
 
   const canCompute = surname && givenName && /^\d{4}-\d{2}-\d{2}$/.test(birthDate)
+  const hashedBirth = useMemo(() => {
+    if (!canCompute) return null
+    const trimmedTime = birthTime?.trim()
+    return {
+      surname: hashString(surname.trim()),
+      givenName: hashString(givenName.trim()),
+      birthDate: hashString(birthDate),
+      birthTime: trimmedTime ? hashString(trimmedTime) : undefined,
+    }
+  }, [surname, givenName, birthDate, birthTime, canCompute])
 
   const nameValid = /^[\u4e00-\u9fff]{1,2}$/.test(surname)
   const givenValid = /^[\u4e00-\u9fff]+$/.test(givenName)
@@ -36,6 +51,7 @@ export default function Onboarding() {
 
   const handleCompute = () => {
     setError(null)
+    setSubmitError(null)
     try {
       const fullName = `${surname}${givenName}`
       const snap = computeDerivedSnapshot({
@@ -45,13 +61,32 @@ export default function Onboarding() {
         timezone: 'UTC',
         options: { surnameLength: (surname.length === 2 ? 2 : 1) },
       })
-      setSnapshot(snap as any)
       setSnapshotObj(snap as any)
       setAccuracy(snap.accuracy)
+      if (noAuth) {
+        const localHash = hashObject({
+          surname: surname.trim(),
+          givenName: givenName.trim(),
+          birthDate,
+          birthTime: birthTime || null,
+        })
+        setSnapshot({
+          version: 'v3',
+          snapshotHash: `local:${localHash}`,
+          bazi: snap as any,
+          ziwei: snapshot?.ziwei ?? null,
+          provenance: {
+            llmVersion: 'local',
+            generatedAt: Date.now(),
+          },
+        })
+      }
     } catch (e: any) {
       setError(e?.message || 'Failed to compute snapshot')
       setAccuracy(null)
-      setSnapshot(null)
+      if (noAuth) {
+        setSnapshot(null)
+      }
       setSnapshotObj(null)
     }
   }
@@ -62,16 +97,50 @@ export default function Onboarding() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [surname, givenName, birthDate, birthTime])
 
+  const handleProceed = async (): Promise<boolean> => {
+    if (!accuracyLabel || !snapshotObj) return false
+    if (noAuth) {
+      return true
+    }
+    if (!hashedBirth) {
+      setSubmitError('Missing birth details for hashing.')
+      return false
+    }
+    setIsSubmitting(true)
+    setSubmitError(null)
+    try {
+      const result = (await generateSnapshot({
+        hashedBirth,
+        baziData: snapshotObj,
+      } as any)) as {
+        snapshotHash: string
+        baziData?: any
+        ziweiData?: any
+        provenance?: any
+      }
+      setSnapshot({
+        version: 'v3',
+        snapshotHash: result.snapshotHash,
+        bazi: result.baziData ?? snapshotObj,
+        ziwei: result.ziweiData ?? null,
+        provenance: result.provenance ?? null,
+      })
+      return true
+    } catch (e: any) {
+      const message = e?.message ?? 'Failed to prepare your Zi Wei snapshot. Please try again.'
+      setSubmitError(typeof message === 'string' ? message : 'Failed to prepare your Zi Wei snapshot. Please try again.')
+      return false
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
   useEffect(() => {
     if (noAuth) return
     if (!hasSnapshot) return
     const href = '/forecast'
-    try {
-      window.history.replaceState({}, '', href)
-      window.dispatchEvent(new PopStateEvent('popstate'))
-    } catch {
-      window.location.href = href
-    }
+    const succeeded = replacePath(href, { state: {} })
+    if (!succeeded) window.location.href = href
   }, [hasSnapshot, noAuth])
 
   if (hasSnapshot && !noAuth) {
@@ -152,21 +221,19 @@ export default function Onboarding() {
               <span className="badge-sage badge-sage-hollow px-2 py-1 w-fit">Accuracy: {accuracyLabel}</span>
             ) : null}
             {error ? (
-              <div role="alert" className="text-sm" style={{ color: 'var(--color-sage-red)' }}>{error}</div>
+              <div role="alert" className="text-sm text-sage-error">{error}</div>
             ) : null}
             {/* Snapshot preview hidden per UX request */}
             <div className="flex gap-3 items-center">
               <GoForecastButton
                 enabled={!!accuracyLabel}
-                onProceed={async () => {
-                  const noAuth = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('noauth') === '1'
-                  if (noAuth) return
-                  if (accuracyLabel && snapshotObj) {
-                    try { await saveDerived({ snapshot: snapshotObj } as any) } catch (e) { console.warn('saveDerived failed', e) }
-                  }
-                }}
+                loading={isSubmitting}
+                onProceed={handleProceed}
               />
             </div>
+            {submitError ? (
+              <div role="alert" className="text-sm text-sage-error">{submitError}</div>
+            ) : null}
             <div className="help-sage text-sm">
               Privacy: Your name and birth details never leave this device. Only the derived snapshot may be saved later.
             </div>
@@ -177,22 +244,26 @@ export default function Onboarding() {
   )
 }
 
-function GoForecastButton({ enabled, onProceed }: { enabled: boolean; onProceed?: () => Promise<void> | void }) {
-  const noAuth = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('noauth') === '1'
+function GoForecastButton({ enabled, loading, onProceed }: { enabled: boolean; loading: boolean; onProceed: () => Promise<boolean> | boolean }) {
+  const noAuth = useNoAuth()
   const href = noAuth ? '/forecast?noauth=1' : '/forecast'
   const navigate = async (e: React.MouseEvent) => {
     e.preventDefault()
-    try { if (onProceed) await onProceed() } catch {}
+    if (!enabled || loading) return
+    let shouldNavigate = true
     try {
-      window.history.pushState({}, '', href)
-      window.dispatchEvent(new PopStateEvent('popstate'))
+      const result = await onProceed()
+      if (result === false) shouldNavigate = false
     } catch {
-      window.location.href = href
+      shouldNavigate = false
     }
+    if (!shouldNavigate) return
+    const succeeded = pushPath(href, { state: {} })
+    if (!succeeded) window.location.href = href
   }
   return (
-    <Button onClick={navigate} disabled={!enabled} aria-label="Continue to Forecast">
-      Continue to Forecast
+    <Button onClick={navigate} disabled={!enabled || loading} aria-label="Continue to Forecast">
+      {loading ? 'Preparing…' : 'Continue to Forecast'}
     </Button>
   )
 }

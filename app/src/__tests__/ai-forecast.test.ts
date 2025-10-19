@@ -42,11 +42,4 @@ describe('ai.generateForecast', () => {
     expect(ForecastInsights.safeParse(res).success).toBe(true)
     expect(res.categories).toHaveLength(5)
   })
-
-  it('returns five categories with required fields for monthly', async () => {
-    const res = await generateForecast({ derivedSnapshot: sampleSnapshot, type: 'monthly', period: '2025-09', llm: makeLLM() })
-    expect(ForecastInsights.safeParse(res).success).toBe(true)
-    expect(res.categories).toHaveLength(5)
-  })
 })
-

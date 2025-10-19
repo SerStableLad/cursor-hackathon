@@ -1,4 +1,5 @@
 import React from 'react';
+import { cx } from '@/lib/cx';
 
 export interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElement> {
   label?: string;
@@ -16,7 +17,7 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
       <select
         ref={ref}
         id={selectId}
-        className={`input-sage ${className}`}
+        className={cx('input-sage', { 'input-sage-error': !!error }, className)}
         aria-invalid={!!error || undefined}
         aria-describedby={describedBy}
         {...props}
@@ -36,7 +37,7 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
           </div>
         ) : null}
         {error ? (
-          <div id={errorId} className="mt-1 text-sm" style={{ color: 'var(--color-sage-red)' }}>
+          <div id={errorId} className="mt-1 text-sm text-sage-error">
             {error}
           </div>
         ) : null}
@@ -49,4 +50,3 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
 Select.displayName = 'Select';
 
 export default Select;
-

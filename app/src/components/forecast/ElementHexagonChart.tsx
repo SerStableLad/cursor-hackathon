@@ -1,11 +1,12 @@
+import { useId, useMemo } from 'react'
 import type { Element } from '../../lib/zod-schemas/derived'
 import {
   ELEMENTS,
   ELEMENT_DESCRIPTIONS,
   ELEMENT_EMOJI_MAP,
   ELEMENT_LABEL_MAP,
-  NAME_GRID_BOOST_SCALE,
-  clampScore,
+  computeNameBoostedScores,
+  normalizeElementScores,
 } from './elementBalance'
 import type { Scores } from './elementBalance'
 
@@ -29,9 +30,23 @@ function buildPath(points: Array<{ x: number; y: number }>) {
     .join(' ') + ' Z'
 }
 
-const BASE_STROKE = '#2f4b96'
-const BASE_FILL = 'rgba(47, 75, 150, 0.28)'
-const BOOST_STROKE = '#c25a19'
+const AXIS_ANGLES = ELEMENTS.map((_, index) => (Math.PI * 2 * index) / ELEMENTS.length - Math.PI / 2)
+const GRID_LEVELS = [0.25, 0.5, 0.75, 1]
+const BASE_STROKE = 'var(--chart-element-core-stroke)'
+const BASE_FILL = 'var(--chart-element-core-fill)'
+const BOOST_STROKE = 'var(--chart-element-boost-stroke)'
+const BOOST_GRADIENT_START = 'var(--chart-element-boost-gradient-start)'
+const BOOST_GRADIENT_END = 'var(--chart-element-boost-gradient-end)'
+const VALUE_TEXT_COLOR = 'var(--chart-element-text-primary)'
+const LABEL_TEXT_COLOR = 'var(--chart-element-label)'
+const CENTER_DOT_COLOR = 'var(--chart-element-label)'
+
+function buildValuePoints(values: Record<Element, number>, center: number, radius: number) {
+  return ELEMENTS.map((el, index) => {
+    const ratio = values[el] / 100
+    return polarToCartesian(center, radius, AXIS_ANGLES[index], ratio)
+  })
+}
 
 export default function ElementHexagonChart({ baseScores, nameSupport, size = 260 }: Props) {
   const padding = 32
@@ -39,73 +54,63 @@ export default function ElementHexagonChart({ baseScores, nameSupport, size = 26
   const total = inner + padding * 2
   const center = padding + inner / 2
   const radius = inner / 2 - 18
-  const axisCount = ELEMENTS.length
+  const gradientSeed = useId()
+  const boostGradientId = `hexagon-name-boost-${gradientSeed}`
 
-  const baseValues: Record<Element, number> = {
-    wood: 0,
-    fire: 0,
-    earth: 0,
-    metal: 0,
-    water: 0,
-  }
-  const boostedValues: Record<Element, number> = { ...baseValues }
+  const baseValues = useMemo(() => normalizeElementScores(baseScores), [baseScores])
+  const boostedValues = useMemo(
+    () => computeNameBoostedScores(baseScores, nameSupport),
+    [baseScores, nameSupport],
+  )
 
-  const basePoints = ELEMENTS.map((el, index) => {
-    const angle = (Math.PI * 2 * index) / axisCount - Math.PI / 2
-    const value = clampScore(baseScores[el] ?? 0)
-    baseValues[el] = value
-    return polarToCartesian(center, radius, angle, value / 100)
-  })
+  const basePolygon = useMemo(() => {
+    const points = buildValuePoints(baseValues, center, radius)
+    return { points, path: buildPath(points) }
+  }, [baseValues, center, radius])
 
-  const boostedPoints = ELEMENTS.map((el, index) => {
-    const angle = (Math.PI * 2 * index) / axisCount - Math.PI / 2
-    const base = clampScore(baseScores[el] ?? 0)
-    const support = clampScore((nameSupport?.[el] ?? 0) * (NAME_GRID_BOOST_SCALE / 5), 0, NAME_GRID_BOOST_SCALE)
-    const enhanced = clampScore(base + support)
-    boostedValues[el] = enhanced
-    return polarToCartesian(center, radius, angle, enhanced / 100)
-  })
+  const boostedPolygon = useMemo(() => {
+    const points = buildValuePoints(boostedValues, center, radius)
+    return { points, path: buildPath(points) }
+  }, [boostedValues, center, radius])
 
-  const gridLevels = [0.25, 0.5, 0.75, 1]
-
-  const gradientPreview = 'linear-gradient(135deg, #f6a266 0%, #e77727 100%)'
+  const gridPolygons = useMemo(
+    () =>
+      GRID_LEVELS.map((ratio) => {
+        const points = AXIS_ANGLES.map((angle) => polarToCartesian(center, radius, angle, ratio))
+        return { ratio, path: buildPath(points) }
+      }),
+    [center, radius],
+  )
 
   return (
-    <div className="flex flex-col items-center gap-5 w-full" style={{ width: '100%' }}>
+    <div className="hexagon-chart-shell flex w-full flex-col items-center gap-5">
       <svg
-        className="aspect-square"
+        className="hexagon-chart-canvas aspect-square"
         viewBox={`0 0 ${total} ${total}`}
         role="img"
         aria-label="Wu Xing element balance chart"
         preserveAspectRatio="xMidYMid meet"
-        style={{ overflow: 'visible', width: '70%', maxWidth: '100%' }}
       >
         <defs>
-          <linearGradient id="name-boost" x1="0%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stopColor="#f6a266" stopOpacity={0.7} />
-            <stop offset="100%" stopColor="#e77727" stopOpacity={0.45} />
+          <linearGradient id={boostGradientId} x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stopColor={BOOST_GRADIENT_START} stopOpacity={0.7} />
+            <stop offset="100%" stopColor={BOOST_GRADIENT_END} stopOpacity={0.45} />
           </linearGradient>
         </defs>
         <g>
-          {gridLevels.map((ratio, idx) => {
-            const pts = ELEMENTS.map((el, index) => {
-              const angle = (Math.PI * 2 * index) / axisCount - Math.PI / 2
-              return polarToCartesian(center, radius, angle, ratio)
-            })
-            return (
-              <path
-                key={`grid-${idx}`}
-                d={buildPath(pts)}
-                fill="none"
-                stroke="#d8dfe6"
-                strokeWidth={0.8}
-                opacity={ratio === 1 ? 1 : 0.6}
-              />
-            )
-          })}
+          {gridPolygons.map(({ ratio, path }) => (
+            <path
+              key={`grid-${ratio}`}
+              d={path}
+              fill="none"
+              stroke="#d8dfe6"
+              strokeWidth={0.8}
+              opacity={ratio === 1 ? 1 : 0.6}
+            />
+          ))}
 
           {ELEMENTS.map((el, index) => {
-            const angle = (Math.PI * 2 * index) / axisCount - Math.PI / 2
+            const angle = AXIS_ANGLES[index]
             const outer = polarToCartesian(center, radius, angle, 1)
             return (
               <line
@@ -120,20 +125,20 @@ export default function ElementHexagonChart({ baseScores, nameSupport, size = 26
             )
           })}
 
-          <path d={buildPath(basePoints)} fill={BASE_FILL} stroke={BASE_STROKE} strokeWidth={2} />
+          <path d={basePolygon.path} fill={BASE_FILL} stroke={BASE_STROKE} strokeWidth={2} />
 
-          <path d={buildPath(boostedPoints)} fill="url(#name-boost)" stroke={BOOST_STROKE} strokeWidth={2} />
+          <path d={boostedPolygon.path} fill={`url(#${boostGradientId})`} stroke={BOOST_STROKE} strokeWidth={2} />
 
-          {basePoints.map((pt, idx) => (
+          {basePolygon.points.map((pt, idx) => (
             <circle key={`base-${idx}`} cx={pt.x} cy={pt.y} r={3.5} fill={BASE_STROKE} stroke="white" strokeWidth={1} />
           ))}
 
-          {boostedPoints.map((pt, idx) => (
+          {boostedPolygon.points.map((pt, idx) => (
             <circle key={`boost-${idx}`} cx={pt.x} cy={pt.y} r={3.5} fill={BOOST_STROKE} stroke="white" strokeWidth={1} />
           ))}
 
           {ELEMENTS.map((el, index) => {
-            const angle = (Math.PI * 2 * index) / axisCount - Math.PI / 2
+            const angle = AXIS_ANGLES[index]
             const baseVal = baseValues[el]
             const boostedVal = boostedValues[el]
             const ratio = Math.max(baseVal, boostedVal) / 100
@@ -147,7 +152,7 @@ export default function ElementHexagonChart({ baseScores, nameSupport, size = 26
                 textAnchor={Math.cos(angle) > 0.3 ? 'start' : Math.cos(angle) < -0.3 ? 'end' : 'middle'}
                 dominantBaseline={Math.sin(angle) > 0.35 ? 'hanging' : Math.sin(angle) < -0.35 ? 'alphabetic' : 'middle'}
                 className="text-xs font-mono"
-                fill="#2c3e67"
+                fill={VALUE_TEXT_COLOR}
               >
                 {`${Math.round(baseVal)}→${Math.round(boostedVal)}`}
               </text>
@@ -155,7 +160,7 @@ export default function ElementHexagonChart({ baseScores, nameSupport, size = 26
           })}
 
           {ELEMENTS.map((el, index) => {
-            const angle = (Math.PI * 2 * index) / axisCount - Math.PI / 2
+            const angle = AXIS_ANGLES[index]
             const labelPoint = polarToCartesian(center, radius + 14, angle, 1)
             return (
               <text
@@ -165,60 +170,37 @@ export default function ElementHexagonChart({ baseScores, nameSupport, size = 26
                 textAnchor={Math.cos(angle) > 0.3 ? 'start' : Math.cos(angle) < -0.3 ? 'end' : 'middle'}
                 dominantBaseline={Math.sin(angle) > 0.35 ? 'hanging' : Math.sin(angle) < -0.35 ? 'alphabetic' : 'middle'}
                 className="text-xs"
-                fill="#42546b"
+                fill={LABEL_TEXT_COLOR}
               >
                 {ELEMENT_EMOJI_MAP[el]} {ELEMENT_LABEL_MAP[el]}
               </text>
             )
           })}
 
-          <circle cx={center} cy={center} r={2} fill="#42546b" />
+          <circle cx={center} cy={center} r={2} fill={CENTER_DOT_COLOR} />
         </g>
       </svg>
-      <div className="w-full help-sage text-xs">
-        <div
-          className="grid grid-cols-1 sm:grid-cols-2 gap-3 mx-auto"
-          style={{ width: '50%', minWidth: '240px' }}
-        >
+      <div className="help-sage w-full text-xs">
+        <div className="hexagon-chart-key mx-auto grid w-[60%] grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="flex items-center gap-3">
-            <span
-              className="inline-block h-2 w-8 rounded-sm"
-              style={{ background: BASE_STROKE, opacity: 0.85 }}
-              aria-hidden="true"
-            />
+            <span className="hexagon-chart-chip hexagon-chart-chip-core" aria-hidden="true" />
             <span>Core element score</span>
           </div>
           <div className="flex items-center gap-3">
-            <span
-              className="inline-block h-2 w-8 rounded-sm"
-              style={{ background: gradientPreview }}
-              aria-hidden="true"
-            />
+            <span className="hexagon-chart-chip hexagon-chart-chip-boost" aria-hidden="true" />
             <span>With name support</span>
           </div>
         </div>
-        <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 w-full">
+        <div className="mt-4 grid w-full grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
           {ELEMENTS.map((el) => {
-            const baseVal = Math.round(baseValues[el])
-            const boostedVal = Math.round(boostedValues[el])
-            const delta = boostedVal - baseVal
             return (
-              <div
-                key={`legend-${el}`}
-                className="flex flex-col gap-1 rounded-sm p-3"
-                style={{
-                  border: 'var(--sage-border-default)',
-                  background: 'color-mix(in oklch, var(--sage-card-background) 90%, white)',
-                }}
-              >
-                <div className="flex items-center justify-between text-sm" style={{ color: 'var(--sage-color-inkBlack)' }}>
-                  <span className="flex items-center gap-1">
+              <div key={`legend-${el}`} className="hexagon-chart-legend-card flex flex-col gap-1 rounded-sm p-3">
+                <div className="hexagon-chart-legend-title flex items-center justify-between text-sm">
+                  <span>
                     {ELEMENT_EMOJI_MAP[el]} {ELEMENT_LABEL_MAP[el]}
                   </span>
                 </div>
-                <p className="leading-snug" style={{ color: 'var(--sage-color-stoneGray)' }}>
-                  {ELEMENT_DESCRIPTIONS[el]}
-                </p>
+                <p className="hexagon-chart-legend-body leading-snug">{ELEMENT_DESCRIPTIONS[el]}</p>
               </div>
             )
           })}

@@ -1,18 +1,6 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
-import {
-  FENG_SHUI_AREAS,
-  FENG_SHUI_DIRECTIONS,
-  FENG_SHUI_ELEMENTS,
-} from "../src/lib/fengshui/constants";
-
-// Centralized enums
-export const ForecastType = v.union(
-  v.literal("daily"),
-  v.literal("yearly"),
-  v.literal("monthly"),
-  v.literal("weekly")
-);
+import { FENG_SHUI_AREAS, FENG_SHUI_DIRECTIONS, FENG_SHUI_ELEMENTS } from "../src/lib/fengshui/constants";
 
 export const FengShuiAreaId = v.union(...FENG_SHUI_AREAS.map((area) => v.literal(area)));
 
@@ -46,14 +34,67 @@ export default defineSchema({
     createdAt: v.optional(v.number()),
   }).index("by_user", ["userId"]),
 
+  snapshots: defineTable({
+    userId: v.id("users"),
+    inputHash: v.string(),
+    snapshotHash: v.string(),
+    hashedBirth: v.object({
+      surname: v.string(),
+      givenName: v.string(),
+      birthDate: v.string(),
+      birthTime: v.optional(v.string()),
+    }),
+    baziData: v.any(),
+    ziweiData: v.any(),
+    provenance: v.optional(
+      v.object({
+        promptHash: v.optional(v.string()),
+        llmVersion: v.optional(v.string()),
+        generatedAt: v.optional(v.number()),
+      }),
+    ),
+    createdAt: v.number(),
+    updatedAt: v.optional(v.number()),
+  })
+    .index("by_user", ["userId"])
+    .index("by_user_inputHash", ["userId", "inputHash"])
+    .index("by_user_snapshotHash", ["userId", "snapshotHash"]),
+
+  characterCards: defineTable({
+    userId: v.id("users"),
+    snapshotHash: v.string(),
+    area: v.string(),
+    strengths: v.array(v.string()),
+    weaknesses: v.array(v.string()),
+    opportunities: v.array(v.string()),
+    pitfalls: v.array(v.string()),
+    source: v.optional(v.string()),
+    provenance: v.optional(
+      v.object({
+        promptHash: v.optional(v.string()),
+        llmVersion: v.optional(v.string()),
+        generatedAt: v.optional(v.number()),
+      }),
+    ),
+    createdAt: v.optional(v.number()),
+    updatedAt: v.optional(v.number()),
+  })
+    .index("by_user", ["userId"])
+    .index("by_user_snapshot", ["userId", "snapshotHash"])
+    .index("by_snapshot_area", ["snapshotHash", "area"]),
+
   forecasts: defineTable({
     userId: v.id("users"),
-    type: ForecastType,
+    weekStart: v.string(), // YYYY-MM-DD (UTC)
+    weekEnd: v.string(), // YYYY-MM-DD (UTC)
+    weekHash: v.string(),
     insights: v.any(),
-    periodHash: v.optional(v.string()),
-    createdAt: v.optional(v.number()),
+    promptHash: v.optional(v.string()),
+    llmVersion: v.optional(v.string()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
   })
-    .index("by_user_type", ["userId", "type"])
+    .index("by_user_weekHash", ["userId", "weekHash"])
     .index("by_user", ["userId"]),
 
   fengshuiAreas: defineTable({
@@ -90,31 +131,86 @@ export default defineSchema({
     .index("by_user_snapshot", ["userId", "snapshotHash"])
     .index("by_user", ["userId"]),
 
-  // Daily planning (normalized)
-  dailyPlans: defineTable({
+  dailyTasks: defineTable({
     userId: v.id("users"),
-    taskDate: v.string(), // YYYY-MM-DD
-    mantraOfTheDay: v.optional(v.string()),
-    createdAt: v.optional(v.number()),
-  }).index("by_user_date", ["userId", "taskDate"]),
-
-  dailyTaskItems: defineTable({
-    planId: v.id("dailyPlans"),
-    userId: v.id("users"),
-    taskDate: v.string(), // denormalized for quick queries
-    text: v.string(),
-    elementEmoji: ElementEmoji,
-    minutes: v.number(),
-    benefit: v.optional(v.string()),
+    taskDate: v.string(), // YYYY-MM-DD (UTC)
+    weekStart: v.string(),
+    weekEnd: v.string(),
+    weekHash: v.string(),
+    taskText: v.string(),
+    source: v.string(),
+    provenance: v.object({
+      bazi: v.array(v.string()),
+      ziwei: v.array(v.string()),
+    }),
+    snapshotHash: v.optional(v.string()),
     done: v.boolean(),
-    skipped: v.boolean(),
     sortOrder: v.number(),
-    createdAt: v.optional(v.number()),
-    updatedAt: v.optional(v.number()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
   })
-    .index("by_plan", ["planId"]) // for listing items of a plan
-    .index("by_user_date", ["userId", "taskDate"]) // cross-plan sanity if needed
-    .index("by_plan_order", ["planId", "sortOrder"]), // list in deterministic order
+    .index("by_user_date", ["userId", "taskDate"])
+    .index("by_user_weekHash", ["userId", "weekHash"]),
+
+  relationships: defineTable({
+    userId: v.id("users"),
+    relatedUserId: v.optional(v.id("users")),
+    name: v.string(),
+    relationType: v.string(),
+    birthdateHash: v.string(),
+    pairHash: v.string(),
+    contact: v.optional(
+      v.object({
+        email: v.optional(v.string()),
+        phone: v.optional(v.string()),
+        inviteOptIn: v.optional(v.boolean()),
+        note: v.optional(v.string()),
+      }),
+    ),
+    compatibilityNarrative: v.object({
+      synergy: v.array(
+        v.object({
+          title: v.string(),
+          insight: v.string(),
+          action: v.string(),
+        }),
+      ),
+      conflict: v.array(
+        v.object({
+          title: v.string(),
+          insight: v.string(),
+          action: v.string(),
+        }),
+      ),
+      provenance: v.object({
+        prompt: v.optional(v.string()),
+        promptHash: v.optional(v.string()),
+        llmVersion: v.optional(v.string()),
+        generatedAt: v.optional(v.number()),
+        cacheStatus: v.optional(v.union(v.literal("hit"), v.literal("miss"), v.literal("fallback"))),
+      }),
+    }),
+    prompt: v.optional(v.string()),
+    promptHash: v.optional(v.string()),
+    llmVersion: v.optional(v.string()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_user", ["userId"])
+    .index("by_user_pairHash", ["userId", "pairHash"])
+    .index("by_pairHash", ["pairHash"]),
+
+  relationshipInvites: defineTable({
+    token: v.string(),
+    status: v.union(v.literal("pending"), v.literal("accepted"), v.literal("revoked")),
+    inviterId: v.id("users"),
+    inviteeEmail: v.optional(v.string()),
+    expiresAt: v.number(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_token", ["token"])
+    .index("by_inviter", ["inviterId"]),
 
   logs: defineTable({
     userId: v.id("users"),

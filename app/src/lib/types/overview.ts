@@ -1,6 +1,8 @@
 // Types for rule-based Overview generator (no Zod, deterministic outputs)
 
-export type OverviewCategory = 'health' | 'wealth' | 'career' | 'relationships' | 'personalGrowth'
+import type { LifeArea } from '../lifeAreas'
+
+export type OverviewCategory = LifeArea
 
 export type OverviewCard = {
   category: OverviewCategory
@@ -12,4 +14,3 @@ export type OverviewResult = {
   summary: string
   cards: OverviewCard[]
 }
-

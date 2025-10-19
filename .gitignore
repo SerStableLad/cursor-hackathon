@@ -34,6 +34,13 @@ package-lock.json
 .env.example
 
 # PRD docs
+/docs
 
+# Test files 
+/e2e
+/test-results
+/_tests_
 
-
+# task file
+/tasks
+/tasks-archive  

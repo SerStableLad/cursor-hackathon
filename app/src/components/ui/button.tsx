@@ -1,4 +1,5 @@
 import React from 'react';
+import { cx } from '@/lib/cx';
 
 type ButtonVariant = 'primary' | 'secondary' | 'ghost';
 type ButtonSize = 'sm' | 'md' | 'lg';
@@ -29,7 +30,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       <button
         ref={ref}
         disabled={disabled}
-        className={`${VARIANT_BASE[variant]} ${SIZES[size]} ${className}`.trim()}
+        className={cx(VARIANT_BASE[variant], SIZES[size], className)}
         {...rest}
       />
     );

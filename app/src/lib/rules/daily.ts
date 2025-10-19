@@ -1,5 +1,7 @@
 import type { ForecastCategory, ForecastInsights as ForecastInsightsType } from '../zod-schemas/forecast'
 import type { ElementEmoji } from '../types/elementEmoji'
+import type { LifeArea } from '../lifeAreas'
+import { lifeAreaEmoji, lifeAreaLabel } from '../lifeAreas'
 import type { DailyRulesInput, DailyRulesOutput, DailyTask } from '../types/daily'
 
 function seedFrom(tag: string): number {
@@ -80,10 +82,12 @@ function buildTasksFromInsights(insights?: ForecastInsightsType): DailyTask[] {
     if (!primary) continue
     const text = primary.trim().replace(/[.。]+$/, '')
     const benefitSource = cat.opportunities?.find((entry) => entry !== primary) ?? cat.opportunities?.[0] ?? cat.summary
-    const benefit = `${CATEGORY_LABEL[cat.category]} focus — ${benefitSource}`
+    const area = cat.category as LifeArea
+    const label = lifeAreaLabel(area)
+    const benefit = `${label} focus — ${benefitSource}`
     tasks.push({
       text,
-      elementEmoji: CATEGORY_ELEMENT[cat.category],
+      elementEmoji: lifeAreaEmoji(area),
       minutes: 15,
       benefit,
     })

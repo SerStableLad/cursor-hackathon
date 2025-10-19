@@ -43,6 +43,8 @@
   /* Semantic text */
   --sage-text-primary: var(--sage-color-inkBlack);
   --sage-text-on-dark: var(--sage-color-riceWhite);
+  --sage-text-error: var(--sage-color-cinnabarRed);
+  --sage-text-muted: var(--sage-color-stoneGray);
 
   /* Semantic actions */
   --sage-action-primary-bg: var(--sage-color-cinnabarRed);
@@ -53,12 +55,22 @@
   --sage-action-ghost-text: var(--sage-color-inkBlack);
   --sage-action-ghost-border: var(--sage-color-inkBlack);
 
+  /* Element hexagon chart palette */
+  --chart-element-core-stroke: #2f4b96;
+  --chart-element-core-fill: rgba(47, 75, 150, 0.28);
+  --chart-element-boost-stroke: #c25a19;
+  --chart-element-boost-gradient-start: #f6a266;
+  --chart-element-boost-gradient-end: #e77727;
+  --chart-element-text-primary: #2c3e67;
+  --chart-element-label: #42546b;
+
   /* Semantic components */
   --sage-card-background: var(--sage-surface-base);
   --sage-card-shadow: var(--sage-shadow-soft);
   --sage-input-background: var(--sage-color-riceWhite);
   --sage-input-text: var(--sage-color-inkBlack);
   --sage-input-placeholder: var(--sage-color-stoneGray);
+  --sage-border-muted: color-mix(in srgb, var(--sage-color-stoneGray) 70%, transparent);
 }
 
 /* Primitive utilities bound to tokens per agent.md */
@@ -146,6 +158,96 @@ blockquote {
 /* Dark mode stubs (future) – intentionally removed empty ruleset to satisfy linters */
 
 /* UI Primitives (token-aligned) */
+
+.relationship-graph-surface {
+  position: relative;
+  min-height: 520px;
+  border-radius: var(--radius-sage-sm);
+  background: linear-gradient(180deg, rgba(246, 241, 232, 0.9), rgba(237, 231, 220, 0.82));
+  border: 1px solid color-mix(in srgb, var(--color-sage-stone) 45%, transparent 55%);
+  overflow: hidden;
+}
+
+.relationship-node {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  width: 112px;
+  height: 112px;
+  border-radius: 50%;
+  background: var(--surface-sage-base);
+  border: 1px solid color-mix(in srgb, var(--color-sage-stone) 65%, transparent 35%);
+  box-shadow: var(--shadow-sage-soft);
+  color: var(--text-sage-primary);
+  padding: var(--spacing-sage-3);
+  text-align: center;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+  cursor: pointer;
+}
+
+.relationship-node--self {
+  background: var(--color-sage-jade);
+  color: var(--surface-sage-base);
+  cursor: default;
+  border-color: color-mix(in srgb, var(--color-sage-jade) 70%, transparent 30%);
+}
+
+.relationship-node--self .relationship-node__tag {
+  color: inherit;
+}
+
+.relationship-node--self:disabled {
+  opacity: 1;
+}
+
+.relationship-node:focus-visible,
+.relationship-node--selected {
+  outline: var(--sage-focus-ring);
+  outline-offset: 2px;
+  border-color: var(--color-sage-gold);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.14);
+}
+
+.relationship-node__tag {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-sage-jade);
+  margin-bottom: var(--spacing-sage-1);
+}
+
+.relationship-node__name {
+  font-size: 0.96rem;
+  font-weight: 600;
+  line-height: 1.24;
+}
+
+.relationship-detail-card {
+  background: var(--surface-sage-base);
+  border-radius: var(--radius-sage-sm);
+  border: 1px solid color-mix(in srgb, var(--color-sage-stone) 45%, transparent 55%);
+  box-shadow: var(--shadow-sage-soft);
+  padding: var(--spacing-sage-5);
+}
+
+.relationship-detail-card h2 {
+  font-size: 1.35rem;
+  margin-bottom: var(--spacing-sage-3);
+}
+
+.relationship-detail-card section {
+  margin-top: var(--spacing-sage-4);
+}
+
+.relationship-detail-card ul {
+  list-style: disc;
+  padding-left: var(--spacing-sage-4);
+  margin-top: var(--spacing-sage-2);
+  line-height: 1.45;
+}
 .btn-sage {
   border-radius: var(--sage-radius-sm);
   border: 1px solid transparent;
@@ -159,6 +261,18 @@ blockquote {
 .btn-sage:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+.text-sage-error {
+  color: var(--sage-text-error);
+}
+
+.text-sage-muted {
+  color: var(--sage-text-muted);
+}
+
+.border-sage-muted {
+  border-color: var(--sage-border-muted);
 }
 
 .btn-sage-primary {
@@ -319,9 +433,51 @@ blockquote {
 .bg-sage-white { background-color: var(--sage-color-riceWhite); }
 .text-sage-ink { color: var(--sage-color-inkBlack); }
 .text-sage-white { color: var(--sage-color-riceWhite); }
+.text-sage-stone { color: var(--sage-color-stoneGray); }
 .border-sage-stone { border-color: var(--sage-color-stoneGray); }
 .border-sage-ink { border-color: var(--sage-color-inkBlack); }
 .shadow-sage-soft { box-shadow: var(--sage-shadow-soft); }
 .tabs-sage-panel {
   padding: var(--sage-space-5) 0;
+}
+
+/* Element hexagon chart utilities */
+.hexagon-chart-shell {
+  width: 100%;
+}
+.hexagon-chart-canvas {
+  overflow: visible;
+  width: 70%;
+  max-width: 100%;
+}
+.hexagon-chart-key {
+  width: min(100%, calc(var(--sage-space-8) * 5));
+  min-width: calc(var(--sage-space-6) * 7.5);
+}
+.hexagon-chart-chip {
+  display: inline-block;
+  height: var(--sage-space-1);
+  width: calc(var(--sage-space-6) * 1.5);
+  border-radius: var(--sage-radius-sm);
+}
+.hexagon-chart-chip-core {
+  background: var(--chart-element-core-stroke);
+  opacity: 0.85;
+}
+.hexagon-chart-chip-boost {
+  background: linear-gradient(
+    135deg,
+    var(--chart-element-boost-gradient-start) 0%,
+    var(--chart-element-boost-gradient-end) 100%
+  );
+}
+.hexagon-chart-legend-card {
+  border: var(--sage-border-default);
+  background: color-mix(in oklch, var(--sage-card-background) 90%, white);
+}
+.hexagon-chart-legend-title {
+  color: var(--sage-color-inkBlack);
+}
+.hexagon-chart-legend-body {
+  color: var(--sage-color-stoneGray);
 }

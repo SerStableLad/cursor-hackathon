@@ -1,4 +1,5 @@
 import React from 'react';
+import { cx } from '@/lib/cx';
 import { useFormFieldIds } from '../../lib/a11y/formFieldIds';
 
 export interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
@@ -15,7 +16,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
         id={inputId}
         aria-invalid={!!error || undefined}
         aria-describedby={describedBy}
-        className={`input-sage ${error ? 'input-sage-error' : ''} ${className}`.trim()}
+        className={cx('input-sage', { 'input-sage-error': !!error }, className)}
         {...props}
       />
     );
@@ -53,7 +54,7 @@ export function FormField({ label, input, helpText, error, className = '', ...re
     id: inputId,
     'aria-describedby': describedBy,
     'aria-invalid': !!error || undefined,
-    className: `${input.props.className ?? ''} ${error ? 'input-sage-error' : ''}`.trim(),
+    className: cx(input.props.className, { 'input-sage-error': !!error }),
   });
 
   return (
@@ -68,7 +69,7 @@ export function FormField({ label, input, helpText, error, className = '', ...re
         </div>
       ) : null}
       {error ? (
-        <div id={errorId} role="alert" aria-live="polite" className="mt-1 text-sm" style={{ color: 'var(--color-sage-red)' }}>
+        <div id={errorId} role="alert" aria-live="polite" className="mt-1 text-sm text-sage-error">
           {error}
         </div>
       ) : null}

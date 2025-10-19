@@ -6,8 +6,8 @@ import { DerivedSnapshotProvider } from '../contexts/DerivedSnapshotContext'
 
 // Mock Convex hooks used by Explainer to avoid needing a ConvexProvider in tests
 vi.mock('convex/react', () => ({
-  useQuery: () => false,
-  useMutation: () => vi.fn(),
+  useQuery: (_fn: unknown, args?: unknown) => (args === 'skip' ? undefined : false),
+  useAction: () => vi.fn(),
 }))
 
 describe('Onboarding validation and snapshot preview', () => {

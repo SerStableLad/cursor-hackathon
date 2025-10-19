@@ -24,11 +24,12 @@ export const purge = mutation({
       for (const r of recos) await ctx.db.delete(r._id)
       await ctx.db.delete(area._id)
     }
-    const plans = await ctx.db.query('dailyPlans').withIndex('by_user_date', (q: any) => q.eq('userId', userId)).collect()
-    for (const p of plans) {
-      const items = await ctx.db.query('dailyTaskItems').withIndex('by_plan', (q: any) => q.eq('planId', p._id)).collect()
-      for (const it of items) await ctx.db.delete(it._id)
-      await ctx.db.delete(p._id)
+    const tasks = await ctx.db
+      .query('dailyTasks')
+      .withIndex('by_user_date', (q: any) => q.eq('userId', userId))
+      .collect()
+    for (const task of tasks) {
+      await ctx.db.delete(task._id)
     }
     const logs = await ctx.db.query('logs').withIndex('by_user_date', (q: any) => q.eq('userId', userId)).collect()
     for (const l of logs) await ctx.db.delete(l._id)

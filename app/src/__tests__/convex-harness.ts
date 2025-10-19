@@ -3,13 +3,16 @@
 type TableName =
   | "users"
   | "baziSnapshots"
+  | "snapshots"
+  | "characterCards"
   | "forecasts"
   | "fengshuiAreas"
   | "fengshuiRecommendations"
   | "fengshuiRecos"
-  | "dailyPlans"
-  | "dailyTaskItems"
-  | "logs";
+  | "dailyTasks"
+  | "logs"
+  | "relationships"
+  | "relationshipInvites";
 
 type Doc = Record<string, any> & { _id: string; _creationTime: number };
 
@@ -22,13 +25,16 @@ class InMemoryDB {
     const names: TableName[] = [
       "users",
       "baziSnapshots",
+      "snapshots",
+      "characterCards",
       "forecasts",
       "fengshuiAreas",
       "fengshuiRecommendations",
       "fengshuiRecos",
-      "dailyPlans",
-      "dailyTaskItems",
+      "dailyTasks",
       "logs",
+      "relationships",
+      "relationshipInvites",
     ];
     for (const n of names) {
       this.tables.set(n, new Map());

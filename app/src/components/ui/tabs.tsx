@@ -1,4 +1,5 @@
 import React from 'react';
+import { cx } from '@/lib/cx';
 
 export interface TabsProps {
   value?: string;
@@ -44,7 +45,7 @@ export function Tabs({ value, defaultValue, onValueChange, children }: TabsProps
 }
 
 export function TabsList({ className = '', ...props }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div role="tablist" className={`tabs-sage-list ${className}`} {...props} />;
+  return <div role="tablist" className={cx('tabs-sage-list', className)} {...props} />;
 }
 
 export const TabsTrigger = React.forwardRef<HTMLButtonElement, TabProps>(
@@ -61,7 +62,7 @@ export const TabsTrigger = React.forwardRef<HTMLButtonElement, TabProps>(
         role="tab"
         aria-selected={isSelected}
         tabIndex={isSelected ? 0 : -1}
-        className={`tabs-sage-trigger ${className}`}
+        className={cx('tabs-sage-trigger', className)}
         onClick={(e) => {
           setValue(value);
           onClick?.(e);
@@ -92,7 +93,7 @@ export function TabsContent({ value, className = '', lazy = true, ...props }: Re
       role="tabpanel"
       hidden={hidden}
       aria-labelledby={`tab-${value}`}
-      className={`tabs-sage-panel ${className}`}
+      className={cx('tabs-sage-panel', className)}
       {...props}
     />
   );
